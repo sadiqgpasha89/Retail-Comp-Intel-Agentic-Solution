@@ -39,6 +39,8 @@ class AgenticMetrics(BaseModel):
     tool_success_rate: Optional[float] = None
     reflection_correction_rate: Optional[float] = None
     hitl_escalation_rate: Optional[float] = None
+    llm_answers_used: Optional[int] = None      # analyses where a real model proposal was applied
+    llm_fallbacks: Optional[int] = None         # a model is configured, but the rules decided
 
 
 class RAGQualityMetrics(BaseModel):
@@ -100,6 +102,8 @@ class MetricsEngine:
         self.honeypots = 0
         self.phantoms = 0
         self.agentic_escalations = 0
+        self.llm_used = 0
+        self.llm_fallbacks = 0
         self.plan_optimality_sum = 0.0
         self.plan_optimality_n = 0
         self.repricing_actions = 0
@@ -124,8 +128,13 @@ class MetricsEngine:
         tool_errors: int = 0,
         reflection_applied: bool = False,
         duration_ms: Optional[float] = None,
+        llm_status: Optional[str] = None,
     ) -> None:
         self.total_processed += 1
+        if llm_status == "used":
+            self.llm_used += 1
+        elif llm_status and llm_status != "not_configured":
+            self.llm_fallbacks += 1
         if verdict == "EXACT_MATCH":
             self.exact_matches += 1
         elif verdict == "EQUIVALENT_PRIVATE_LABEL":
@@ -190,6 +199,8 @@ class MetricsEngine:
             else None
         )
         agent = AgenticMetrics(
+            llm_answers_used=self.llm_used if has else None,
+            llm_fallbacks=self.llm_fallbacks if has else None,
             total_agentic_escalations=self.agentic_escalations if has else None,
             plan_optimality_ratio_avg=po,
             plan_optimality_ratio=po,

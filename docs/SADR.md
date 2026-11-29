@@ -34,7 +34,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 
 **Context.** Pricing decisions depend on exact arithmetic and hard rules. LLMs are non-deterministic and can be steered by page content.
 **Decision.** Rules, calculations, validation and policy enforcement are plain code. ML handles retrieval, ranking and anomaly detection. LLM agents investigate ambiguous matches and explain; their output is a suggestion that cannot approve or execute anything.
-**Consequences.** Most volume never reaches an LLM (cheaper, reproducible). Agent output must be validated against typed schemas. The simulated LLM means this boundary is designed but not yet stress-tested against a real model.
+**Consequences.** Most volume never reaches an LLM (cheaper, reproducible). Agent output must be validated against typed schemas. The one model step (matcher) validates a typed proposal that cannot strengthen a match; it is not yet tried against a live model.
 **Status.** Accepted.
 
 ## ADR-002: Four tiers with one naming scheme

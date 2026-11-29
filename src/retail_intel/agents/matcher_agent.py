@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
 from retail_intel.core.providers import BaseLLMProvider, get_llm_provider
+from retail_intel.agents.llm_arbiter import LLMInvocation, MatcherArbiter
+from retail_intel.domain.safety import clean_text
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.agents.reflection import ReflectionEngine, ReflectionVerdict
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
@@ -23,6 +25,7 @@ class MatcherResolution(BaseModel):
     reasoning: str
     tools_executed: List[str] = Field(default_factory=list)
     reflection_applied: bool = False
+    llm: LLMInvocation = Field(default_factory=LLMInvocation)
 
 
 class MatcherAgent:
@@ -30,7 +33,7 @@ class MatcherAgent:
 
     def __init__(self, tools: ToolRegistry, llm_provider: Optional[BaseLLMProvider] = None):
         self.tools = tools
-        self.llm = llm_provider or get_llm_provider()
+        self.arbiter = MatcherArbiter(llm_provider or get_llm_provider())
         self.reflection = ReflectionEngine()
 
     async def arbitrate_match(
@@ -39,7 +42,26 @@ class MatcherAgent:
         candidate_internal_rec: NormalizedProductRecord,
         initial_tau: float,
     ) -> MatcherResolution:
-        """Executes Plan-Execute-Reflect loop to resolve borderline SKU equivalence."""
+        """Applies the rules, then asks the model (when configured) for a second opinion on the match type."""
+        rules = self._apply_rules(competitor_rec, candidate_internal_rec, initial_tau)
+        proposal, call = await self.arbiter.propose(
+            competitor_rec, candidate_internal_rec, initial_tau, rules.match_type)
+        if proposal is None:
+            return rules.model_copy(update={"llm": call})
+        return rules.model_copy(update={
+            "llm": call,
+            "match_type": proposal.verdict,
+            "confidence": min(initial_tau, proposal.confidence),  # a model never raises the evidence score
+            "reasoning": f"Model proposal: {clean_text(proposal.reasoning)}",
+        })
+
+    def _apply_rules(
+        self,
+        competitor_rec: NormalizedProductRecord,
+        candidate_internal_rec: NormalizedProductRecord,
+        initial_tau: float,
+    ) -> MatcherResolution:
+        """Rule-based Plan-Execute-Reflect loop for borderline SKU equivalence."""
         tools_executed = []
 
         # 1. Check for shared OEM Factory via Knowledge Graph

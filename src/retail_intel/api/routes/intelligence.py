@@ -16,6 +16,7 @@ from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.datascience.tier1_rules.deterministic_engine import RuleResolution
 from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
+from retail_intel.agents.llm_arbiter import LLMInvocation
 from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
 from retail_intel.domain.match_classes import (
     LEGACY_VERDICT_TO_CLASS, MatchClass, MatchDecision, MatchEvidence, MatchTier,
@@ -33,13 +34,14 @@ WARNING_VERDICTS = ("UNFULFILLED_PHANTOM", "CONTRADICTORY_LISTING")
 MODEL_VERSIONS = {
     MatchTier.DETERMINISTIC: "rules-v1",
     MatchTier.CLASSICAL_ML: "heuristic-cross-encoder-v1",
-    MatchTier.AGENTIC: "simulated-agents-v1",
+    MatchTier.AGENTIC: "rule-agents-v1",
 }
 
 
 def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candidate=None, proposed: Optional[str] = None,
               features: Optional[Dict[str, float]] = None, needs_review: bool = False,
-              agentic_evidence: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], bool]:
+              agentic_evidence: Optional[Dict[str, Any]] = None,
+              llm: Optional[LLMInvocation] = None) -> Tuple[Dict[str, Any], bool]:
     """The one exit of the analysis: maps the verdict to a match class, applies the hard-conflict guard,
     stores the decision and queues each NEEDS_REVIEW result. Returns the response and whether it was queued."""
     verdict = response["verdict"]
@@ -71,7 +73,7 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
         feature_scores=features or {},
         evidence=[MatchEvidence(kind="reasoning", detail=response["reasoning"])],
         conflicts=conflicts,
-        model_version=MODEL_VERSIONS[tier],
+        model_version=f"{llm.model}/{llm.prompt_version}" if llm and llm.used else MODEL_VERSIONS[tier],
     )
     listings = {"competitor_listing": comp_rec.raw_payload_ref}
     if candidate is not None:
@@ -89,6 +91,9 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
                 agentic_evidence=agentic_evidence,
                 decision_id=decision.decision_id,
             )
+    # "rules" unless a real model proposal was applied; "llm" gives the details for the agentic tier.
+    response["answer_source"] = "model" if llm and llm.used else "rules"
+    response["llm"] = llm.model_dump() if llm else None
     response["match_class"] = match_class.value
     response["match_decision"] = decision.model_dump(mode="json")
     return response, queued
@@ -288,6 +293,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         state, comp_rec, response, MatchTier.AGENTIC, candidate=None if no_match else best_internal,
         proposed=intelligence.verdict, features=features, needs_review=needs_review,
         agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
+        llm=intelligence.resolution.llm,
     )
     accepted = not no_match and response["match_class"] != MatchClass.NEEDS_REVIEW.value
 
@@ -298,6 +304,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         plan_optimality=intelligence.plan_optimality_ratio,
         gross_margin_protected=intelligence.strategy.gross_margin_protected_usd if accepted else 0.0,
         reflection_applied=intelligence.resolution.reflection_applied,
+        llm_status=intelligence.resolution.llm.status,
         tool_success=len(intelligence.resolution.tools_executed),
         duration_ms=duration,
     )

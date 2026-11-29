@@ -55,7 +55,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 |---|---|---|---|
 | FR-13 | Tier 1: valid GTIN match resolves with confidence 1.0; honeypot signatures are quarantined | 07 | [built] |
 | FR-14 | Tier 2: candidate retrieval and pair score; ≥0.92 auto-commit, 0.65–0.92 escalate, 0.40–0.65 human review, <0.40 no equivalent | 07 | [demo] heuristic scorer, universal thresholds |
-| FR-15 | Tier 3: agents (matcher, promo, strategy, reflection) investigate within a step budget, return a structured verdict with a reasoning summary | 07 | [demo] simulated LLM |
+| FR-15 | Tier 3: agents (matcher, promo, strategy, reflection) investigate within a step budget, return a structured verdict with a reasoning summary | 07 | [demo] rule-based; optional model second opinion in the matcher |
 | FR-16 | Tier 4: borderline, contradictory, low-score warning or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; stored in the database, no reviewer identity |
 | FR-17 | Eight match classes, with a hard-conflict guard that downgrades an automatic match across a GTIN, brand, pack-size, size, model, capacity, generation or bundle difference | 08, 09 | [built] on `/intelligence/analyze`; rule-based fact extraction |
 | FR-18 | A match decision records evidence, method/tier, feature scores, confidence, model version, timestamp and reviewer override history | 08 | [built] |
@@ -114,7 +114,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 
 | ID | Requirement | BR | Status |
 |---|---|---|---|
-| FR-47 | Untrusted text is scanned for instruction-like content, truncated, and wrapped as data when shown to an LLM | 24 | [partial] scanner applied on import (quarantine); not yet applied in the agent path (B-18) |
+| FR-47 | Untrusted text is scanned for instruction-like content, truncated, and wrapped as data when shown to an LLM | 24 | [partial] applied on import and in the matcher model step |
 | FR-48 | Role-based access control, tenant isolation, SSO/OIDC | 23 | [built]: OIDC bearer tokens; no login screen; not tried against a real provider |
 | FR-49 | Secrets in a secrets manager; redaction of secrets and confidential cost data in logs and LLM context | 23 | [planned] |
 
@@ -213,6 +213,6 @@ The plan's twelve end-to-end scenarios, assessed against what runs today.
 | 7 | Category insight grounded in multiple observations with coverage | **partial** | `category_coverage`, gaps exist; no insight generator |
 | 8 | Pricing recommendation using COGS, assumptions, floors enforced | **met** for the floor and assumptions; **partial** overall | Margin floor, MAP and bounds block approval; ranges need volume and elasticity that the demo lacks, so an explicit gap is shown |
 | 9 | Approval before any downstream write, with audit | **met** (by refusal) | Writes are disabled; approval, dry-run and audit are recorded; no real write path exists to test |
-| 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Injection scan and quarantine work on import; the rate limiter is tested as a library; agents are not yet protected; LLM outage handling is not tested against a real provider |
+| 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Import and the matcher model step scan text; outage handling is tested with a fake provider, not a live one |
 | 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (5/8, by match class); per-category quality, promotion accuracy and cost are not measured |
 | 12 | Clean-environment deploy with health, logs, metrics, backup, restore | **not met** | Not performed; deploy scaffolds are unvalidated |

@@ -7,9 +7,9 @@
 
 **Project page:** <https://sadiqgpasha89.github.io/Retail-Comp-Intel-Agentic-Solution/>
 
-AURORA resolves which competitor products correspond to a retailer's own products, computes promotion-adjusted comparable prices, detects changes, and turns them into **recommendations that a human reviews and approves**. Rules and arithmetic are deterministic code; ML ranks candidates and spots anomalies; LLM agents are used only for bounded investigation and explanation.
+AURORA resolves which competitor products correspond to a retailer's own products, computes promotion-adjusted comparable prices, detects changes, and turns them into **recommendations that a human reviews and approves**. Rules and arithmetic are deterministic code; ML ranks candidates and spots anomalies; A language model, when configured, only gives a second opinion on one matching step.
 
-> **Read this first.** This is a reference implementation running on **synthetic demo data** with a **simulated** agent/LLM layer. It does not scrape or contact competitors, it does not change prices anywhere, and its token authentication has not been tried against a real identity provider. It is not production-ready. [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md) lists every feature as implemented, partial, simulated or missing, with code and test references.
+> **Read this first.** This is a reference implementation running on **synthetic demo data** with **rule-based** agents (an optional Gemini second opinion on one step is off without a key and has not been tried against the live service). It does not scrape or contact competitors, it does not change prices anywhere, and its token authentication has not been tried against a real identity provider. It is not production-ready. [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md) lists every feature as implemented, partial, simulated or missing, with code and test references.
 
 ![System context](diagrams/rendered/01-system-context.svg)
 
@@ -19,7 +19,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 
 | Area | Status |
 |---|---|
-| Four-tier resolution: rules → classical ML → agents → human review | Working end to end on demo data. Tier 2 uses a deterministic heuristic scorer, Tier 3 a simulated LLM |
+| Four-tier resolution: rules → classical ML → agents → human review | Working end to end on demo data. Tier 2 uses a deterministic heuristic scorer, Tier 3 rule-based agents, with an optional model second opinion on the match type |
 | Governed recommendation lifecycle (propose, review, approve/reject, dry-run, measure) with policy gates and role checks | **Implemented and tested** |
 | Hash-chained audit log; append-only observations and evidence; "as of" history | **Implemented and tested** |
 | Source registry with a compliance gate (permission never assumed; never-permitted actions) | **Implemented and tested** for the import path |
@@ -78,7 +78,7 @@ AUTH_MODE=demo make run # http://localhost:8000, no login, this computer only; r
 
 Without `AUTH_MODE=demo` the server needs `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL`, and refuses to start without them (see [Authentication](docs/TSD.md#9-security-considerations)). Docker (`make docker-build && make docker-up`) needs these three values.
 
-Copy `.env.example` to `.env` to change settings. Leave `GEMINI_API_KEY` blank to use the simulated provider.
+Copy `.env.example` to `.env` to change settings. Leave `GEMINI_API_KEY` blank for rule-based agents. With a key, set `GEMINI_MODEL` too; see [the model step](docs/TSD.md#5-legacy-pipeline-notes).
 
 ### Try the governed workflow
 

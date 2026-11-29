@@ -300,103 +300,51 @@ class VertexAIVectorSearchProvider(BaseVectorSearchProvider):
 # 4. LLM & Agentic AI Provider
 # ==========================================
 class BaseLLMProvider(abc.ABC):
+    name: str
+    model: str
+
     @abc.abstractmethod
     async def generate_response(self, prompt: str, system_prompt: Optional[str] = None) -> str:
-        """Generates raw text response."""
-
-
-class SimulatedAgenticLLMProvider(BaseLLMProvider):
-    """Zero-dependency deterministic mock LLM provider — used when no API key is configured."""
-
-    async def generate_response(self, prompt: str, system_prompt: Optional[str] = None) -> str:
-        import asyncio
-        import json as _json
-        await asyncio.sleep(0.02)  # Micro-latency simulation
-        p_lower = prompt.lower()
-        if "honeypot" in p_lower:
-            return _json.dumps({
-                "verdict": "HONEYPOT_TRAP",
-                "confidence": 0.98,
-                "reasoning": "Detected synthetic HTML parameters and randomized price divergence characteristic of scraper defense traps.",
-            })
-        elif "phantom" in p_lower or "60 days" in p_lower or "backorder" in p_lower:
-            return _json.dumps({
-                "verdict": "UNFULFILLED_PHANTOM",
-                "confidence": 0.94,
-                "reasoning": "Competitor stock is unfulfillable (>60 days delivery). Price is an algorithmic lure and isolated from repricer.",
-            })
-        elif "3-pack" in p_lower and ("single bag" in p_lower or "12 oz" in p_lower):
-            return _json.dumps({
-                "verdict": "EXACT_MATCH",
-                "confidence": 0.88,
-                "normalized_pack_size": 1,
-                "reasoning": "Title claims 3-pack, but visual OCR and buyer reviews confirm single 12oz package. Normalized to 1-unit baseline.",
-            })
-        elif "oem-furn-dongguan-99" in p_lower or "pat-furn-2024-8871" in p_lower:
-            return _json.dumps({
-                "verdict": "EQUIVALENT_PRIVATE_LABEL",
-                "confidence": 0.92,
-                "reasoning": "Traversed Retail Knowledge Graph to discover shared OEM factory and patent registration with internal ErgoSpine line.",
-            })
-        elif "2026 edition" in p_lower and "2024" in p_lower:
-            return _json.dumps({
-                "verdict": "CONTRADICTORY_LISTING",
-                "confidence": 0.89,
-                "reasoning": "Multimodal clash: Title marketing claims 2026 model, but spec table and review photos show 2024 chassis on clearance.",
-            })
-        return _json.dumps({
-            "verdict": "DIRECT_SUBSTITUTE",
-            "confidence": 0.86,
-            "reasoning": "Functional substitute with equivalent technical specifications and high cross-elasticity.",
-        })
+        """Generates raw text response. The caller bounds time and attempts and validates the text."""
 
 
 class GeminiLLMProvider(BaseLLMProvider):
-    """
-    Google Gemini LLM provider using the official google-genai SDK.
-    Activated when GEMINI_API_KEY or VERTEX_PROJECT_ID is set.
-    Falls back gracefully with a logged warning if the SDK is missing.
-    """
+    """Google Gemini provider using the official google-genai SDK. Used when GEMINI_API_KEY is set."""
 
-    def __init__(self, model: str = settings.gemini_model, api_key: Optional[str] = None):
+    name = "gemini"
+
+    def __init__(self, model: str, api_key: str):
         self.model = model
-        self.api_key = api_key or settings.gemini_api_key
+        self.api_key = api_key
         self._client = None
 
     def _get_client(self):
         if self._client is None:
-            try:
-                import google.genai as genai  # type: ignore
-                self._client = genai.Client(api_key=self.api_key)
-            except ImportError:
-                raise RuntimeError(
-                    "google-genai SDK is not installed. "
-                    "Install it with: pip install google-genai"
-                )
+            from google import genai
+            from google.genai import types
+
+            self._client = genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=int(settings.llm_timeout_seconds * 1000)),
+            )
         return self._client
 
-    @retry(
-        retry=retry_if_exception_type(Exception),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        reraise=True,
-    )
     async def generate_response(self, prompt: str, system_prompt: Optional[str] = None) -> str:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._call_gemini, prompt, system_prompt)
 
     def _call_gemini(self, prompt: str, system_prompt: Optional[str]) -> str:
-        client = self._get_client()
-        contents = prompt
-        config_kwargs: Dict[str, Any] = {}
-        if system_prompt:
-            config_kwargs["system_instruction"] = system_prompt
-        response = client.models.generate_content(
+        response = self._get_client().models.generate_content(
             model=self.model,
-            contents=contents,
-            config=config_kwargs if config_kwargs else None,
+            contents=prompt,
+            config={
+                "system_instruction": system_prompt,
+                "response_mime_type": "application/json",
+                "temperature": 0,
+                "max_output_tokens": settings.llm_max_output_tokens,
+            },
         )
-        return response.text
+        return response.text or ""
 
 
 # ==========================================
@@ -421,13 +369,11 @@ def get_vector_provider() -> BaseVectorSearchProvider:
     return HNSWVectorSearchProvider(settings.vector_dimension)
 
 
-def get_llm_provider() -> BaseLLMProvider:
-    """Returns the real Gemini provider if an API key is configured, otherwise the mock."""
-    if settings.gemini_api_key:
-        logger.info("Using GeminiLLMProvider", model=settings.gemini_model)
-        return GeminiLLMProvider()
-    logger.warning(
-        "No GEMINI_API_KEY configured — using SimulatedAgenticLLMProvider. "
-        "Set GEMINI_API_KEY in .env to activate the real LLM."
-    )
-    return SimulatedAgenticLLMProvider()
+def get_llm_provider() -> Optional[BaseLLMProvider]:
+    """Returns the Gemini provider when a key is configured. None means the agents are rule-based only."""
+    if not settings.gemini_api_key:
+        return None
+    if not settings.gemini_model:
+        raise RuntimeError("GEMINI_API_KEY is set. Set GEMINI_MODEL to a model that your account can use.")
+    logger.info("Using Gemini for the matcher second opinion", model=settings.gemini_model)
+    return GeminiLLMProvider(settings.gemini_model, settings.gemini_api_key)
