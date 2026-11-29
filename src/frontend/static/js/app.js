@@ -328,8 +328,8 @@ function formatActionName(actionType) {
   return actionType.replace(/_/g, ' ');
 }
 
-// Demo identity for the audit trail. This is NOT authentication (see docs/CAPABILITY_MATRIX.md, B-01).
-const DEMO_ACTOR_HEADERS = { 'Content-Type': 'application/json', 'X-Actor-Id': 'demo.pricing_manager', 'X-Actor-Role': 'pricing_manager' };
+// The server takes identity and role from the login (a proxy adds the token) or from demo mode, never from this script.
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 async function approveRecommendation(workflowId, actionType, targetSku, approvedPrice) {
   const btn = document.getElementById(`btn-approve-${workflowId}`);
@@ -338,12 +338,12 @@ async function approveRecommendation(workflowId, actionType, targetSku, approved
     btn.innerText = 'Checking policy...';
   }
   const post = (path, body) => fetch(`/api/v1/recommendations/${workflowId}/${path}`, {
-    method: 'POST', headers: DEMO_ACTOR_HEADERS, body: JSON.stringify(body || {})
+    method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body || {})
   });
   try {
-    let res = await post('review', { notes: 'Reviewed from dashboard (demo identity)' });
+    let res = await post('review', { notes: 'Reviewed from dashboard' });
     if (res.ok || res.status === 409) {           // 409: already reviewed earlier
-      res = await post('approve', { notes: 'Approved from dashboard (demo identity)' });
+      res = await post('approve', { notes: 'Approved from dashboard' });
     }
     if (res.ok) {
       const dry = await (await post('execute', { idempotency_key: `ui-${workflowId}`, dry_run: true })).json();

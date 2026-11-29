@@ -1,6 +1,7 @@
 """Configuration module for Retail Competitor Intelligence Platform."""
 
 import os
+import re
 from enum import Enum
 from pathlib import Path
 from typing import Dict, Optional
@@ -13,6 +14,12 @@ class ExecutionMode(str, Enum):
     """Supported infrastructure runtime modes."""
     OPEN_STACK = "open_stack"
     GCP = "gcp"
+
+
+class AuthMode(str, Enum):
+    """How the API identifies a caller (see api/auth.py)."""
+    OIDC = "oidc"
+    DEMO = "demo"
 
 
 def _resolve_base_dir() -> Path:
@@ -85,8 +92,18 @@ class AppSettings(BaseSettings):
     vector_dimension: int = 64
     redis_url: str = "redis://localhost:6379/0"
 
+    # Authentication. The default refuses to start until an identity provider is configured.
+    auth_mode: AuthMode = AuthMode.OIDC
+    oidc_issuer: str = ""
+    oidc_audience: str = ""
+    oidc_jwks_url: str = ""
+    oidc_tenant_claim: str = "tenant_id"
+    oidc_roles_claim: str = "roles"
+    oidc_role_map: Dict[str, str] = Field(default_factory=dict)  # provider value -> application role
+
     # Governed domain layer (observations, audit, recommendation workflow)
-    tenant_id: str = "demo"
+    tenant_id: str = "demo"                    # default tenant, and the only tenant of demo mode
+    additional_tenant_ids: str = ""            # comma-separated; each tenant has separate data
     observation_db_path: str = ":memory:"      # set to a file path to persist observations/recommendations
     writes_enabled: bool = False                # downstream writes stay OFF; no write integration ships by default
     min_gross_margin_pct: float = 10.0          # policy floor, % of price
@@ -118,6 +135,16 @@ class AppSettings(BaseSettings):
     @property
     def golden_benchmark_path(self) -> Path:
         return self.base_dir / "data" / "golden_benchmark_set.json"
+
+    @property
+    def tenant_ids(self) -> list[str]:
+        extra = [t.strip() for t in self.additional_tenant_ids.split(",") if t.strip()]
+        ids = list(dict.fromkeys([self.tenant_id, *extra]))
+        # A tenant ID becomes part of file names, so the character set is strict.
+        bad = [t for t in ids if not re.fullmatch(r"[a-z0-9_-]{1,64}", t)]
+        if bad:
+            raise ValueError(f"Tenant IDs may use a-z, 0-9, '_' and '-' only: {bad}")
+        return ids
 
     @property
     def allowed_origins_list(self) -> list[str]:

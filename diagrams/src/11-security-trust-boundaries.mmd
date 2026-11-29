@@ -20,6 +20,6 @@ flowchart TB
     DET --> LLMB
     LLMB -- "never executes actions" --> WF
     DET --> WF
-    BROWSER -- "demo identity headers<br/>(NOT authentication)" --> WF
+    BROWSER -- "OIDC bearer token, role per route<br/>(demo mode: this computer only)" --> WF
     WF --> AUD
     WF -. "dry-run only" .-> WR

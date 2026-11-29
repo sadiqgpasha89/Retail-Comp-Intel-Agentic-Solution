@@ -2,9 +2,10 @@
 
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import can_administer, can_read
 from retail_intel.api.dependencies import get_app_state
 
 logger = get_logger("api.routes.chaos")
@@ -28,13 +29,11 @@ class ChaosStatusResponse(BaseModel):
     total_anomalies_detected: int = 0
 
 
-active_chaos_events: List[Dict[str, Any]] = []
-
-
-@router.get("/status", response_model=ChaosStatusResponse)
+@router.get("/status", response_model=ChaosStatusResponse, dependencies=[Depends(can_read)])
 async def get_chaos_status(request: Request):
     """Returns current active synthetic attack simulations and self-healing telemetry."""
     state = get_app_state(request)
+    active_chaos_events = state.chaos_events
     quarantined = state.ingestion_pipeline.honeypots_intercepted + (1 if any(e["type"] == "HONEYPOT_PRICE_COLLAPSE" for e in active_chaos_events) else 0)
     phantoms = state.ingestion_pipeline.phantoms_intercepted + (1 if any(e["type"] == "PHANTOM_INVENTORY_SURGE" for e in active_chaos_events) else 0)
     total_anomalies = quarantined + phantoms + len(active_chaos_events)
@@ -50,10 +49,11 @@ async def get_chaos_status(request: Request):
     )
 
 
-@router.post("/inject")
+@router.post("/inject", dependencies=[Depends(can_administer)])
 async def inject_chaos_event(req: ChaosInjectionRequest, request: Request):
     """Simulates an adversarial edge-case shift or crawler defense attack."""
     state = get_app_state(request)
+    active_chaos_events = state.chaos_events
     eff_intensity = req.magnitude if req.magnitude is not None else req.intensity
 
     event = {
@@ -82,11 +82,11 @@ async def inject_chaos_event(req: ChaosInjectionRequest, request: Request):
     }
 
 
-@router.post("/reset")
+@router.post("/reset", dependencies=[Depends(can_administer)])
 async def reset_chaos(request: Request):
     """Clears all active synthetic chaos events and returns system to nominal state."""
     state = get_app_state(request)
-    active_chaos_events.clear()
+    state.chaos_events.clear()
     state.drift_radar.historical_prices = [299.99, 1799.99, 14.99, 13.99, 429.00, 129.00, 199.99, 329.99]
     return {
         "status": "NOMINAL",

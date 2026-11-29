@@ -15,15 +15,15 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 
 ## 2. Actors and permissions
 
-| Actor | Role string (request header) | May review | May approve | May reject |
-|---|---|---|---|---|
-| Viewer / unidentified | `viewer` (default) | no | no | no |
-| Analyst | `analyst` | yes | no | yes |
-| Pricing manager | `pricing_manager` | yes | yes | yes |
-| Category manager | `category_manager` | yes | yes | yes |
-| Administrator | `admin` | yes | yes | yes |
+| Actor | Role | Read | Analyse, import, decide reviews, review and reject recommendations | Approve and execute, read audit | Administer sources, pipelines, chaos |
+|---|---|---|---|---|---|
+| Viewer | `viewer` | yes | no | no | no |
+| Analyst | `analyst` | yes | yes | no | no |
+| Pricing manager | `pricing_manager` | yes | yes | yes | no |
+| Category manager | `category_manager` | yes | yes | yes | no |
+| Administrator | `admin` | yes | yes | yes | yes |
 
-> The role is read from `X-Actor-Role` and the actor from `X-Actor-Id`. **This identifies a claimed actor for the audit trail; it is not authentication.** Real SSO/RBAC is planned (B-01).
+> Identity, tenant and role come only from a validated OIDC bearer token. A request without a valid token gets 401. A token without a served tenant or a sufficient role gets 403. A caller with several roles acts with the highest one. Demo mode (`AUTH_MODE=demo`) has no login: it serves only this computer and acts as an administrator. The route table with its roles is in `tests/integration/test_auth.py`.
 
 ## 3. Functional requirements
 
@@ -115,7 +115,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | ID | Requirement | BR | Status |
 |---|---|---|---|
 | FR-47 | Untrusted text is scanned for instruction-like content, truncated, and wrapped as data when shown to an LLM | 24 | [partial] scanner applied on import (quarantine); not yet applied in the agent path (B-18) |
-| FR-48 | Role-based access control, tenant isolation, SSO/OIDC | 23 | [planned] (B-01) |
+| FR-48 | Role-based access control, tenant isolation, SSO/OIDC | 23 | [built]: OIDC bearer tokens; no login screen; not tried against a real provider |
 | FR-49 | Secrets in a secrets manager; redaction of secrets and confidential cost data in logs and LLM context | 23 | [planned] |
 
 ## 4. Resolution flow
@@ -138,7 +138,7 @@ All routes are under `/api/v1`. Responses are JSON. Errors use standard HTTP sta
 | | `GET /intelligence/stream` | SSE reasoning stream |
 | Recommendations | `GET /recommendations`, `GET /recommendations/summary`, `POST /recommendations/orchestrate` | engine output; orchestrate runs the agents for one SKU |
 | | `GET /recommendations/workflow`, `GET /recommendations/workflow/{id}` | governed items, filter by `status` |
-| | `POST /recommendations/{id}/review`, `/approve`, `/reject`, `/execute`, `/outcome` | lifecycle; actor headers |
+| | `POST /recommendations/{id}/review`, `/approve`, `/reject`, `/execute`, `/outcome` | lifecycle; actor from the token |
 | Governance | `GET /audit`, `GET /audit/verify` | hash-chained events |
 | | `GET /sources`, `PUT /sources/{id}` | registry |
 | | `POST /imports?source_id=&fmt=csv\|json` | raw body, max 5 MB |

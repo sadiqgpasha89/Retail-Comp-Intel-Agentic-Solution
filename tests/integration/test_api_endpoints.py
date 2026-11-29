@@ -115,40 +115,42 @@ def test_recommendations_endpoints(test_client):
     assert "directive_action" in orch_data
 
 
-ANALYST = {"X-Actor-Id": "ana", "X-Actor-Role": "analyst"}
-MANAGER = {"X-Actor-Id": "pm", "X-Actor-Role": "pricing_manager"}
-
-
 @pytest.mark.integration
-def test_recommendation_lifecycle_is_governed(test_client):
-    actions = test_client.get("/api/v1/recommendations").json()["top_actions"]
+def test_recommendation_lifecycle_is_governed(oidc_client, bearer):
+    viewer, analyst, manager = bearer("viewer"), bearer("analyst"), bearer("pricing_manager")
+    actions = oidc_client.get("/api/v1/recommendations", headers=viewer).json()["top_actions"]
     assert actions and all(a["workflow_id"] for a in actions)
     rid = actions[0]["workflow_id"]
 
-    # An unidentified (viewer) caller can neither review nor approve
-    assert test_client.post(f"/api/v1/recommendations/{rid}/review", json={}).status_code == 403
-    # Approval before review is an invalid transition
-    assert test_client.post(f"/api/v1/recommendations/{rid}/approve", json={}, headers=MANAGER).status_code == 409
+    def post(step, headers, body=None):
+        return oidc_client.post(f"/api/v1/recommendations/{rid}/{step}", json=body or {}, headers=headers)
 
-    assert test_client.post(f"/api/v1/recommendations/{rid}/review", json={}, headers=ANALYST).status_code == 200
-    # An analyst may review but not approve
-    assert test_client.post(f"/api/v1/recommendations/{rid}/approve", json={}, headers=ANALYST).status_code == 403
+    # A viewer can neither review nor approve
+    assert post("review", viewer).status_code == 403
+    assert post("approve", viewer).status_code == 403
+    # Approval before review is an invalid transition
+    assert post("approve", manager).status_code == 409
+
+    assert post("review", analyst).status_code == 200
+    # An analyst may review but not approve, and the workflow audits the denial
+    assert post("approve", analyst).status_code == 403
+    events = oidc_client.get(f"/api/v1/audit?entity_id={rid}", headers=manager).json()
+    assert ("user-analyst", "review") in [(e["actor"], e["action"]) for e in events]
+    assert ("user-analyst", "approval_denied") in [(e["actor"], e["action"]) for e in events]
 
     # A manager's approval either succeeds or is blocked by policy (margin floor/MAP/bounds); never silently passes
-    res = test_client.post(f"/api/v1/recommendations/{rid}/approve", json={}, headers=MANAGER)
+    res = post("approve", manager)
     assert res.status_code in (200, 422)
     if res.status_code == 422:
         assert res.json()["detail"]["error"] == "POLICY_BLOCKED"
         return
 
-    body = {"idempotency_key": "integration-key-1"}
-    dry = test_client.post(f"/api/v1/recommendations/{rid}/execute", json=body, headers=MANAGER)
+    dry = post("execute", manager, {"idempotency_key": "integration-key-1"})
     assert dry.status_code == 200 and dry.json()["dry_run"] is True
-    live = test_client.post(f"/api/v1/recommendations/{rid}/execute",
-                            json={"idempotency_key": "integration-key-2", "dry_run": False}, headers=MANAGER)
+    live = post("execute", manager, {"idempotency_key": "integration-key-2", "dry_run": False})
     assert live.status_code == 409          # writes are disabled and no integration ships
 
-    assert test_client.get("/api/v1/audit/verify").json()["intact"] is True
+    assert oidc_client.get("/api/v1/audit/verify", headers=manager).json()["intact"] is True
 
 
 @pytest.mark.integration

@@ -52,7 +52,7 @@ async def _analyze(scores):
     state.supervisor.execute_reasoning_flow = AsyncMock(
         return_value=MagicMock(verdict="DIRECT_SUBSTITUTE", confidence=0.8)
     )
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(app_state=state)))
+    request = SimpleNamespace(state=SimpleNamespace(app_state=state))
     result = await analyze_competitor_sku(IntelligenceRequest(competitor_sku="C-1"), request)
     return result, state.supervisor.execute_reasoning_flow
 

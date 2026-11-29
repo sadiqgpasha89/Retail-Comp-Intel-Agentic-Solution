@@ -2,9 +2,10 @@
 
 from typing import List, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import can_analyze, can_read
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.hitl.review_queue import HITLTask, HITLDecision
 
@@ -18,7 +19,7 @@ class HITLResolveRequest(BaseModel):
     override_target_sku: Optional[str] = None
 
 
-@router.get("/queue", response_model=List[HITLTask])
+@router.get("/queue", response_model=List[HITLTask], dependencies=[Depends(can_read)])
 async def get_hitl_queue(request: Request):
     """Returns pending ambiguous SKU matches requiring human merchant review."""
     state = get_app_state(request)
@@ -26,7 +27,7 @@ async def get_hitl_queue(request: Request):
     return state.hitl_queue.get_pending_tasks()
 
 
-@router.post("/decision", response_model=HITLTask)
+@router.post("/decision", response_model=HITLTask, dependencies=[Depends(can_analyze)])
 async def submit_hitl_decision(decision: HITLDecision, request: Request):
     """Submits analyst approval, rejection, or manual override."""
     state = get_app_state(request)
@@ -38,7 +39,7 @@ async def submit_hitl_decision(decision: HITLDecision, request: Request):
     return task
 
 
-@router.post("/resolve/{task_id}")
+@router.post("/resolve/{task_id}", dependencies=[Depends(can_analyze)])
 async def resolve_hitl_task(task_id: str, req: HITLResolveRequest, request: Request):
     """Convenience endpoint resolving HITL task by task_id in path."""
     state = get_app_state(request)

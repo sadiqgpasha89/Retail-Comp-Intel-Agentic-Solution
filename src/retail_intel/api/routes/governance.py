@@ -8,11 +8,11 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from retail_intel.api.auth import Principal, can_administer, can_analyze, can_approve, can_read
 from retail_intel.api.dependencies import get_app_state
-from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.domain.sources import (
     ComplianceError,
@@ -39,7 +39,7 @@ class ImportSummary(BaseModel):
     note: str = "Rejected rows are reported, never silently repaired; quarantined rows are stored but excluded from decisions."
 
 
-@router.get("/audit")
+@router.get("/audit", dependencies=[Depends(can_approve)])
 async def list_audit(request: Request, entity_id: Optional[str] = None, limit: int = Query(200, ge=1, le=2000)):
     """Hash-chained audit events (newest last)."""
     state = get_app_state(request)
@@ -47,14 +47,14 @@ async def list_audit(request: Request, entity_id: Optional[str] = None, limit: i
     return [e.model_dump(mode="json") for e in events[-limit:]]
 
 
-@router.get("/audit/verify")
+@router.get("/audit/verify", dependencies=[Depends(can_approve)])
 async def verify_audit(request: Request):
     """Recomputes the hash chain; `intact=false` means an event was altered, removed or reordered."""
     state = get_app_state(request)
     return {"intact": state.audit_log.verify(), "events": len(state.audit_log.events())}
 
 
-@router.get("/sources")
+@router.get("/sources", dependencies=[Depends(can_read)])
 async def list_sources(request: Request, active_only: bool = False):
     state = get_app_state(request)
     if active_only:
@@ -63,20 +63,22 @@ async def list_sources(request: Request, active_only: bool = False):
 
 
 @router.put("/sources/{source_id}")
-async def upsert_source(source_id: str, source: CompetitorSource, request: Request):
+async def upsert_source(source_id: str, source: CompetitorSource, request: Request,
+                        principal: Principal = Depends(can_administer)):
     """Registers a source. Permission is NOT assumed: `policy.permitted` must be set to true with a documented
     `basis`, otherwise the compliance gate refuses every read from it."""
     if source.source_id != source_id:
         raise HTTPException(status_code=400, detail="source_id in path and body must match")
     state = get_app_state(request)
     state.source_registry.upsert(source)
-    state.audit_log.record("api", "source_upsert", "source", source_id,
+    state.audit_log.record(principal.subject, "source_upsert", "source", source_id,
                            {"type": source.source_type.value, "permitted": source.policy.permitted})
     return source.model_dump(mode="json")
 
 
 @router.post("/imports", response_model=ImportSummary)
-async def import_listing_file(request: Request, source_id: str = Query(...), fmt: str = Query(..., pattern="^(csv|json)$")):
+async def import_listing_file(request: Request, source_id: str = Query(...), fmt: str = Query(..., pattern="^(csv|json)$"),
+                              principal: Principal = Depends(can_analyze)):
     """Import a CSV/JSON listing file (raw request body) for a registered source."""
     state = get_app_state(request)
     source = state.source_registry.get(source_id)
@@ -92,16 +94,16 @@ async def import_listing_file(request: Request, source_id: str = Query(...), fmt
     try:
         gate.assert_allowed(source, "read_listing")     # check permission before retaining anything
         evidence_uri, _ = state.observations.put_evidence(body, "text/csv" if fmt == "csv" else "application/json")
-        result = import_listings(body, fmt, source, tenant_id=settings.tenant_id, run_id=run_id,
+        result = import_listings(body, fmt, source, tenant_id=state.tenant_id, run_id=run_id,
                                  evidence_uri=evidence_uri, gate=gate)
     except ComplianceError as e:
-        state.audit_log.record("api", "import_refused", "source", source_id, {"reason": str(e)})
+        state.audit_log.record(principal.subject, "import_refused", "source", source_id, {"reason": str(e)})
         raise HTTPException(status_code=403, detail=str(e))
     except (ValueError, UnicodeDecodeError) as e:
         raise HTTPException(status_code=400, detail=f"Unparseable file: {e}")
 
     stored = sum(1 for o in result.observations if state.observations.append_observation(o))
-    state.audit_log.record("api", "import", "source", source_id,
+    state.audit_log.record(principal.subject, "import", "source", source_id,
                            {"run_id": run_id, "payload_hash": result.payload_hash, "rows": result.rows_total,
                             "stored": stored, "rejected": len(result.rejected)})
     return ImportSummary(
@@ -112,7 +114,7 @@ async def import_listing_file(request: Request, source_id: str = Query(...), fmt
     )
 
 
-@router.get("/observations/history")
+@router.get("/observations/history", dependencies=[Depends(can_read)])
 async def observation_history(
     request: Request,
     kind: str = Query(..., pattern="^(price|availability|promotion)$"),
@@ -125,7 +127,7 @@ async def observation_history(
     """Immutable observation history; `as_of` reproduces what was known at that time."""
     state = get_app_state(request)
     obs = state.observations.history(
-        tenant_id=settings.tenant_id, kind=kind, listing_id=listing_id, competitor_id=competitor_id,
+        tenant_id=state.tenant_id, kind=kind, listing_id=listing_id, competitor_id=competitor_id,
         region=region, as_of=as_of, include_quarantined=include_quarantined,
     )
     return [o.model_dump(mode="json") for o in obs]

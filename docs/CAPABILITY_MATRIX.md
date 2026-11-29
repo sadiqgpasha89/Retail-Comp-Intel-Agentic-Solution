@@ -99,7 +99,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
-| Recommendation lifecycle proposed → reviewed → approved/rejected → actioned → measured, with expiry | implemented | `RecommendationWorkflow`; `/api/v1/recommendations/{id}/review\|approve\|reject\|execute\|outcome`; `test_recommendations.py`, `test_governed_api_handlers.py` | Roles come from a request header (demo identity, **not** authentication) |
+| Recommendation lifecycle proposed → reviewed → approved/rejected → actioned → measured, with expiry | implemented | `RecommendationWorkflow`; `/api/v1/recommendations/{id}/review\|approve\|reject\|execute\|outcome`; `test_recommendations.py`, `test_governed_api_handlers.py` | Roles come from the OIDC token (demo mode acts as administrator) |
 | Owner, rationale, assumptions, approval, timestamp, expiry, outcome | implemented | `Recommendation`, `DecisionRecord` | |
 | Immutable, hash-chained audit trail | implemented | `AuditLog`, `GET /api/v1/audit`, `/audit/verify`; SQLite append-only triggers; tests | Tamper-evident, not tamper-proof: someone with database write access to a non-triggered copy could rebuild the chain |
 | Policy gates: margin floor, MAP, bounds, currency, region, stock | implemented | `PolicyEngine`; tests | Needs COGS/MAP in the SKU context; unknown COGS blocks approval by design |
@@ -144,7 +144,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Analytical warehouse | missing | none | BigQuery appears in config only |
 | Vector index | mocked | `FeatureStore` in-process | No persistence or versioned rebuild |
 | Knowledge graph | partial | NetworkX in-process; evidence per edge not stored | |
-| Tenant, user, role, permission entities | missing | `tenant_id` is a setting and a column; no tenant isolation | (B-01) |
+| Tenant, user, role, permission entities | partial | Tenants are configured IDs with separate state; users and roles come from the identity provider; no entities are stored | |
 | collection_run, collection_schedule, match_candidate, review_feedback, market_signal, agent_run, tool_execution, model_version tables | missing | none | |
 
 ## 6. Technical architecture
@@ -162,7 +162,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | Requirement | Status | Notes |
 |---|---|---|
-| RBAC, tenant isolation, SSO/OIDC | missing | Role is a claimed header. Do not expose a deployment publicly (`allow_public_access` defaults to false in terraform) (B-01) |
+| RBAC, tenant isolation, SSO/OIDC | implemented | `api/auth.py`; `tests/integration/test_auth.py` covers each route, token validation, forged headers, cross-tenant access and demo mode. Not tried against a real identity provider; no login screen |
 | Secrets, encryption, key rotation | missing | Environment variables only |
 | Redaction of secrets/PII in logs and LLM context | missing | |
 | Untrusted-content handling | partial | Importer only; see section 3 |
@@ -196,7 +196,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | ID | Item | Plan phase |
 |---|---|---|
-| B-01 | Auth: OIDC/SSO, real RBAC, tenant isolation, per-role route guards | 1, 6 |
+| B-01 | Auth follow-ups: dashboard login, a check against a real identity provider, persisted tenant and user administration | 1, 6 |
 | B-02 | Persist source registry and config; storage provider interfaces (object store, relational, analytical) | 1 |
 | B-03 | Queue + workers + scheduler for collection runs, with run history and status API | 2 |
 | B-04 | First real permitted source adapter (official API or partner feed) with contract tests | 2 |

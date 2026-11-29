@@ -73,7 +73,7 @@ async def _analyze(tau, agent_verdict, force_agentic=False):
     state.supervisor.execute_reasoning_flow = AsyncMock(
         return_value=MagicMock(verdict=agent_verdict, confidence=tau, reasoning_summary="agent summary")
     )
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(app_state=state)))
+    request = SimpleNamespace(state=SimpleNamespace(app_state=state))
     body = IntelligenceRequest(competitor_sku="C-1", force_agentic=force_agentic)
     return await analyze_competitor_sku(body, request), state
 

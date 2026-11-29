@@ -154,7 +154,12 @@ All settings come from environment variables or `.env` (see `.env.example`).
 | `AUTO_COMMIT_THRESHOLD` / `AGENTIC_ESCALATION_THRESHOLD` / `REJECT_THRESHOLD` | 0.92 / 0.65 / 0.40 | Tier-2 split; universal, uncalibrated |
 | `PSI_WARNING_THRESHOLD` / `PSI_CRITICAL_THRESHOLD` | 0.10 / 0.25 | Conventional PSI bands |
 | `WASSERSTEIN_DRIFT_THRESHOLD`, `PAGE_HINKLEY_THRESHOLD` | 0.18, 50 | |
-| `TENANT_ID` | `demo` | Stamped on observations and recommendations; not an isolation mechanism |
+| `AUTH_MODE` | `oidc` | `oidc`, or `demo` (no login, this computer only, refused with `APP_ENV=production`) |
+| `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | empty | Required in `oidc` mode; startup fails without them; the JWKS URL must use HTTPS |
+| `OIDC_TENANT_CLAIM`, `OIDC_ROLES_CLAIM` | `tenant_id`, `roles` | Claims that carry the tenant and the roles (list or space-separated string) |
+| `OIDC_ROLE_MAP` | `{}` | JSON map from provider values to roles. When set, unmapped values grant nothing |
+| `TENANT_ID` | `demo` | Default tenant, and the only tenant in demo mode |
+| `ADDITIONAL_TENANT_IDS` | empty | More tenants. IDs use a-z, 0-9, `_`, `-`. Each tenant has separate state and its own database file |
 | `OBSERVATION_DB_PATH` | `:memory:` | File path to persist (Docker sets `/app/runtime/observations.sqlite3`) |
 | `WRITES_ENABLED` | `false` | Necessary but not sufficient for downstream writes |
 | `MIN_GROSS_MARGIN_PCT` | 10 | Policy floor, percent of price |
@@ -166,7 +171,7 @@ All settings come from environment variables or `.env` (see `.env.example`).
 
 ```bash
 make install          # venv + editable install with dev extras
-make run              # http://localhost:8000
+AUTH_MODE=demo make run   # http://localhost:8000, this computer only
 make test             # full suite (needs real dependencies)
 make test-domain      # governed-layer tests (pydantic only)
 make eval             # live golden-benchmark run, lists misses
@@ -190,8 +195,12 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 | Topic | Current state |
 |---|---|
-| Authentication / RBAC | None. `X-Actor-Id`/`X-Actor-Role` are caller-asserted and only gate workflow transitions for the audit trail. Do not expose a deployment to untrusted networks |
-| Terraform | Cloud Run public invoker is opt-in (`allow_public_access=false` default) |
+| Authentication | OIDC bearer tokens: signature from the provider JWKS (RS, PS and ES algorithms only), issuer, audience, expiry and subject. Applied to every `/api` router. `/health`, the dashboard page, static files and the OpenAPI pages (`/docs`) are public |
+| Authorization | Role check per route (FSD section 2). The recommendation workflow also checks and audits approvals |
+| Tenant isolation | One `ApplicationState` per tenant: catalogs, vector index, graph, review queue, metrics, observations, audit, sources, recommendations. Persisted tenants use separate SQLite files. All tenants share one process |
+| Demo mode | No login. Requires a loopback client, a local `Host`, a local `Origin` if present, and no proxy headers. Do not put a proxy in front of it: a proxy that adds no forwarding header looks local |
+| Dashboard in `oidc` mode | No login screen. Put it behind an identity-aware proxy that adds the `Authorization` header |
+| Terraform | Sets `APP_ENV=production`, `AUTH_MODE=oidc` and the provider values. Cloud Run public invoker stays opt-in (`allow_public_access=false`) |
 | Input handling | 5 MB import cap; row validation; injection scan on import. Agents do not yet scan or wrap source text |
 | Secrets | Environment variables only; no manager integration; no log redaction |
 | Storage | SQLite file is unencrypted; use disk encryption |

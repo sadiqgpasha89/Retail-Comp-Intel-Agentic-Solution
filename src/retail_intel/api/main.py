@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +14,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from retail_intel.core.config import settings
 from retail_intel.core.logging import configure_logging, get_logger
+from retail_intel.api.auth import DemoAuthenticator, authenticate, build_authenticator
 from retail_intel.api.middleware import CorrelationIDMiddleware
 from retail_intel.api.schemas import HealthResponse
 from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPipeline
@@ -52,13 +53,24 @@ configure_logging(settings.log_level)
 logger = get_logger("api.main")
 
 
+def _observation_db_path(tenant_id: str) -> str:
+    """Each tenant has its own database. The default tenant keeps the configured path."""
+    path = settings.observation_db_path
+    if path == ":memory:" or tenant_id == settings.tenant_id:
+        return path
+    p = Path(path)
+    return str(p.with_name(f"{p.stem}.{tenant_id}{p.suffix}"))
+
+
 class ApplicationState:
     """
-    Per-application service context.
-    Stored on app.state.app_state (not a module-level global) so that
-    each FastAPI worker process owns its own independent instance.
+    The service context of one tenant: catalogs, vector index, knowledge graph, review queue,
+    metrics, observations, audit log, sources and recommendations. Nothing here is shared between
+    tenants. Each FastAPI worker process owns its own instances in app.state.tenants.
     """
-    def __init__(self):
+    def __init__(self, tenant_id: str = settings.tenant_id):
+        self.tenant_id = tenant_id
+        self.chaos_events: List[Dict[str, Any]] = []
         self.internal_raw_list: List[Dict[str, Any]] = []
         self.competitor_raw_list: List[Dict[str, Any]] = []
         self.competitor_raw_dict: Dict[str, Dict[str, Any]] = {}
@@ -67,7 +79,7 @@ class ApplicationState:
 
         # Service instances — initialised in lifespan to respect async context
         self.normalizer = NormalizationPipeline()
-        self.ingestion_pipeline = IngestionPipeline()
+        self.ingestion_pipeline = IngestionPipeline(tenant_id=tenant_id)
         self.feature_store = FeatureStore()
         self.stream_broker = StreamBroker()
         self.rule_engine = DeterministicRuleEngine()
@@ -81,7 +93,7 @@ class ApplicationState:
         self.drift_radar = DriftRadar()
 
         # Governed domain layer: immutable observations, hash-chained audit, recommendation lifecycle.
-        self.observations = ObservationStore(settings.observation_db_path)
+        self.observations = ObservationStore(_observation_db_path(tenant_id))
         self.audit_log = AuditLog(sink=self.observations)      # append-only table, hash-chained
         self.source_registry = SourceRegistry()
         self.workflow = RecommendationWorkflow(
@@ -96,15 +108,8 @@ class ApplicationState:
         )
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Initialises catalogs and vector indexes on startup; gracefully shuts down on exit."""
-    state = ApplicationState()
-    app.state.app_state = state  # Store on app.state for DI access
-
-    logger.info("Initialising Retail Competitor Intelligence Platform", mode=settings.execution_mode.value)
-
-    # Load catalogs asynchronously via executor to avoid blocking the event loop
+async def load_tenant_states() -> Dict[str, ApplicationState]:
+    """Builds one isolated service context per tenant. Each loads its own copy of the bundled demo catalogs."""
     loop = asyncio.get_event_loop()
 
     def _load_json(path: Path) -> list:
@@ -113,24 +118,41 @@ async def lifespan(app: FastAPI):
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
 
-    # 1. Internal catalog
-    internal_raw = await loop.run_in_executor(None, _load_json, settings.internal_catalog_path)
-    if internal_raw:
-        state.internal_raw_list = internal_raw
-        state.internal_records = [
-            state.normalizer.normalize_internal_product(item) for item in internal_raw
-        ]
-        state.internal_dict = {r.sku: r for r in state.internal_records}
-        state.rule_engine.build_gtin_index(state.internal_records)
-        state.feature_store.index_internal_catalog(state.internal_records)
-        logger.info("Internal catalog loaded", count=len(state.internal_records))
+    states: Dict[str, ApplicationState] = {}
+    for tenant_id in settings.tenant_ids:
+        state = ApplicationState(tenant_id)
 
-    # 2. Competitor catalog
-    competitor_raw = await loop.run_in_executor(None, _load_json, settings.competitor_catalog_path)
-    if competitor_raw:
-        state.competitor_raw_list = competitor_raw
-        state.competitor_raw_dict = {item["competitor_sku"]: item for item in competitor_raw}
-        logger.info("Competitor catalog loaded", count=len(state.competitor_raw_list))
+        # Load catalogs asynchronously via executor to avoid blocking the event loop
+        # 1. Internal catalog
+        internal_raw = await loop.run_in_executor(None, _load_json, settings.internal_catalog_path)
+        if internal_raw:
+            state.internal_raw_list = internal_raw
+            state.internal_records = [
+                state.normalizer.normalize_internal_product(item) for item in internal_raw
+            ]
+            state.internal_dict = {r.sku: r for r in state.internal_records}
+            state.rule_engine.build_gtin_index(state.internal_records)
+            state.feature_store.index_internal_catalog(state.internal_records)
+            logger.info("Internal catalog loaded", tenant=tenant_id, count=len(state.internal_records))
+
+        # 2. Competitor catalog
+        competitor_raw = await loop.run_in_executor(None, _load_json, settings.competitor_catalog_path)
+        if competitor_raw:
+            state.competitor_raw_list = competitor_raw
+            state.competitor_raw_dict = {item["competitor_sku"]: item for item in competitor_raw}
+            logger.info("Competitor catalog loaded", tenant=tenant_id, count=len(state.competitor_raw_list))
+
+        states[tenant_id] = state
+    return states
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Configures login, then loads tenant data on startup; shuts down on exit."""
+    app.state.authenticator = build_authenticator(settings)  # startup fails when login is not configured
+
+    logger.info("Initialising Retail Competitor Intelligence Platform", mode=settings.execution_mode.value)
+    app.state.tenants = await load_tenant_states()
 
     yield
 
@@ -157,17 +179,12 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # 3. API Routers
-    _app.include_router(intelligence_router)
-    _app.include_router(catalog_router)
-    _app.include_router(metrics_router)
-    _app.include_router(drift_router)
-    _app.include_router(hitl_router)
-    _app.include_router(graph_router)
-    _app.include_router(pipelines_router)
-    _app.include_router(recommendations_router)
-    _app.include_router(chaos_router)
-    _app.include_router(governance_router)
+    # 3. API Routers. Authentication applies to each router, so a new route cannot be public by mistake.
+    for router in (
+        intelligence_router, catalog_router, metrics_router, drift_router, hitl_router,
+        graph_router, pipelines_router, recommendations_router, chaos_router, governance_router,
+    ):
+        _app.include_router(router, dependencies=[Depends(authenticate)])
 
     # 4. Static files & Jinja2 templates
     frontend_dir = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -186,18 +203,20 @@ def create_app() -> FastAPI:
         else None
     )
 
-    @_app.get("/health", response_model=HealthResponse)
+    @_app.get("/health", response_model=HealthResponse, response_model_exclude_none=True)
     async def health_check(request: Request):
-        """System liveness and readiness probe."""
-        state: ApplicationState = request.app.state.app_state
-        return HealthResponse(
+        """Public liveness probe. It reports catalog sizes only in demo mode, because they are tenant data."""
+        response = HealthResponse(
             status="HEALTHY",
             app_name=settings.app_name,
             execution_mode=settings.execution_mode.value,
-            internal_catalog_size=len(state.internal_records),
-            competitor_catalog_size=len(state.competitor_raw_list),
             vector_dimension=settings.vector_dimension,
         )
+        if isinstance(request.app.state.authenticator, DemoAuthenticator):
+            state: ApplicationState = request.app.state.tenants[settings.tenant_id]
+            response.internal_catalog_size = len(state.internal_records)
+            response.competitor_catalog_size = len(state.competitor_raw_list)
+        return response
 
     @_app.get("/", response_class=HTMLResponse)
     @_app.get("/dashboard", response_class=HTMLResponse)

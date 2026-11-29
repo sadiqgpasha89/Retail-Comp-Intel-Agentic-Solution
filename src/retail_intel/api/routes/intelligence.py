@@ -5,10 +5,11 @@ import math
 import time
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import can_analyze
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
 WARNING_VERDICTS = ("UNFULFILLED_PHANTOM", "CONTRADICTORY_LISTING")
 
 
-@router.post("/analyze")
+@router.post("/analyze", dependencies=[Depends(can_analyze)])
 async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     """
     Executes the complete Four-Tier Hybrid Resolution Pipeline:
@@ -219,7 +220,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     }
 
 
-@router.get("/stream")
+@router.get("/stream", dependencies=[Depends(can_analyze)])
 async def stream_reasoning(
     request: Request,
     competitor_sku: Optional[str] = Query(None, description="Competitor SKU to stream thoughts for"),
