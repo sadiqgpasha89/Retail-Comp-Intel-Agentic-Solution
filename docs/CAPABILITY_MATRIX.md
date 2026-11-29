@@ -48,14 +48,14 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
 | Tier 1 deterministic (GTIN checksum, exact keys, hard rules) | implemented | `datascience/tier1_rules/deterministic_engine.py`; `validate_gtin_checksum`; `test_deterministic_rules.py` | |
-| Tier 2 ML: candidate retrieval + pair scoring | mocked | `tier2_ml/bi_encoder.py`, `cross_encoder.py`, `feature_store.py` | Deterministic hashed embeddings and a heuristic scorer, not trained models. No BM25 lexical retrieval (B-08). Thresholds 0.92/0.65/0.40 are universal, not calibrated per category |
+| Tier 2 ML: candidate retrieval + pair scoring | mocked | `tier2_ml/bi_encoder.py`, `cross_encoder.py`, `feature_store.py` | Deterministic hashed embeddings and a heuristic scorer, not trained models. No BM25 lexical retrieval (B-08). Thresholds 0.92/0.65/0.40 are universal, not calibrated per category. The live route enforces them: no match is accepted below 0.65 (`tests/unit/test_routing_policy.py`) |
 | Tier 3 agentic arbitration | mocked | `agents/*`; LLM provider is simulated | Real provider path is configuration only; untested against a live model |
 | Tier 4 human review queue | partial | `hitl/review_queue.py`, `/api/v1/hitl/*`; `test_hitl_and_pipelines.py` | In-memory; no reviewer identity/permissions; no demo seeding any more |
-| 8 explicit match classes | partial | `domain/match_classes.py` `MatchClass`; tests | **The live `/intelligence/analyze` path still emits its legacy verdicts** (`EXACT_MATCH`, `DIRECT_SUBSTITUTE`, `EQUIVALENT_PRIVATE_LABEL`, `UNFULFILLED_PHANTOM`, `HONEYPOT_TRAP`, `CONTRADICTORY_LISTING`). The new classes are a tested library, not yet the pipeline output (B-09) |
+| 8 explicit match classes | partial | `domain/match_classes.py` `MatchClass`; tests | **The live `/intelligence/analyze` path still emits its legacy verdicts** (`EXACT_MATCH`, `DIRECT_SUBSTITUTE`, `EQUIVALENT_PRIVATE_LABEL`, `UNFULFILLED_PHANTOM`, `HONEYPOT_TRAP`, `CONTRADICTORY_LISTING`, `NEEDS_REVIEW`, `NO_INTERNAL_EQUIVALENT`). The new classes are a tested library, not yet the pipeline output (B-09) |
 | Hard-conflict guard (pack size, model, capacity, generation, bundle) | implemented (library) | `detect_hard_conflicts`, `guard_auto_match`; tests | Same wiring gap as above |
 | Match decision record (evidence, tier, features, model version, override history) | partial | `MatchDecision`, `ReviewOverride` models | Not persisted; not produced by the pipeline (B-09) |
 | Calibrate thresholds against a labelled benchmark by category | missing | none | 8-case golden set is far too small to calibrate (B-10) |
-| Golden benchmark | partial | `data/golden_benchmark_set.json` (8 cases), `llmops/golden_eval.py`, `make eval` | **Measured live: 7/8.** The miss is `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`). Earlier docs reported 100% from scripted answers; that was an artefact and has been removed |
+| Golden benchmark | partial | `data/golden_benchmark_set.json` (8 cases), `llmops/golden_eval.py`, `make eval` | **Measured live: 5/8** with the thresholds enforced. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (sent to review). Earlier docs reported 100% from scripted answers; that was an artefact and has been removed |
 
 ## 2.4 Price and promotion intelligence
 
@@ -224,7 +224,7 @@ Run in a network-less sandbox, with local import shims (kept outside the reposit
 | Suite | Result | Notes |
 |---|---|---|
 | `tests/unit` (incl. `tests/unit/domain`) | **101 passed** | Domain layer 71 tests, plus 8 route-handler tests (handlers called directly) |
-| `scripts/run_golden_eval.py` | **7/8 (87.5%)** | Live pipeline, no oracle; the one miss is named above |
+| `scripts/run_golden_eval.py` | **5/8 (62.5%)** | Live pipeline, no oracle; the misses are named above |
 | `ruff check --select F,E9` | clean | Full default ruleset reports many pre-existing style findings; not addressed |
 | `tests/integration`, `tests/edge_case`, `tests/performance` | **not run** | Need `TestClient` and the real packages. Integration tests were updated for the new lifecycle but are unexecuted |
 | Docker build, terraform, frontend in a browser | **not run** | |

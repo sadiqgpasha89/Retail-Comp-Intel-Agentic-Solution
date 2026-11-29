@@ -19,6 +19,9 @@ from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
 logger = get_logger("api.routes.intelligence")
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
 
+# Findings about the competitor listing itself. The route reports them even when the match score is low.
+WARNING_VERDICTS = ("UNFULFILLED_PHANTOM", "CONTRADICTORY_LISTING")
+
 
 @router.post("/analyze")
 async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
@@ -27,7 +30,9 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
       Tier 1: Deterministic GTIN + honeypot rules
       Tier 2: Bi-Encoder retrieval + Cross-Encoder scoring
       Tier 3: Multi-agent AI arbitration (if 0.65 <= tau < 0.92)
-      Tier 4: HITL escalation (if contradictory or low confidence)
+      Tier 4: HITL escalation (if 0.40 <= tau < 0.65, contradictory or low confidence)
+    Below tau = 0.40 the result is NO_INTERNAL_EQUIVALENT. Below tau = 0.65 no match is accepted:
+    the agents only report warnings (phantom stock, contradictory listing), which go to HITL.
     """
     t0 = time.time()
     # State retrieved via proper FastAPI dependency injection — no circular import
@@ -141,7 +146,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "ml_candidates": scored_candidates,
         }
 
-    # 4. TIER 3: Multi-Agent AI Escalation (0.65 <= tau < 0.92)
+    # 4. TIER 3: Multi-Agent AI. Below the escalation threshold the agents can only raise a warning.
     intelligence: ComprehensiveAgentIntelligence = await state.supervisor.execute_reasoning_flow(
         competitor_rec=comp_rec,
         candidate_internal_rec=best_internal,
@@ -150,24 +155,46 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     )
     duration = round((time.time() - t0) * 1000, 2)
 
-    # 5. HITL escalation for contradictory or low-confidence outcomes
-    escalated_hitl = False
-    if intelligence.verdict == "CONTRADICTORY_LISTING" or intelligence.confidence < 0.65:
-        escalated_hitl = True
+    # 5. Routing policy: an agent verdict cannot turn a low score into a match.
+    below_threshold = best_score.decision in (DecisionSplit.HUMAN_REVIEW, DecisionSplit.REJECT)
+    verdict = intelligence.verdict
+    reasoning = intelligence.reasoning_summary
+    if below_threshold and verdict not in WARNING_VERDICTS:
+        if best_score.decision == DecisionSplit.REJECT:
+            verdict = "NO_INTERNAL_EQUIVALENT"
+            reasoning = (
+                f"The best candidate score {best_score.score} is below the reject threshold "
+                f"{state.cross_encoder.reject_threshold}."
+            )
+        else:
+            verdict = "NEEDS_REVIEW"
+            reasoning = (
+                f"The candidate score {best_score.score} is below the escalation threshold "
+                f"{state.cross_encoder.escalation_threshold}. A human must review the match."
+            )
+    no_match = verdict == "NO_INTERNAL_EQUIVALENT"
+
+    # 6. HITL escalation for borderline, contradictory or low-confidence outcomes
+    escalated_hitl = not no_match and (
+        below_threshold
+        or verdict == "CONTRADICTORY_LISTING"
+        or intelligence.confidence < state.cross_encoder.escalation_threshold
+    )
+    if escalated_hitl:
         state.hitl_queue.enqueue_task(
             competitor_sku=comp_rec.sku,
             internal_sku_candidate=best_internal.sku,
             tau_score=intelligence.confidence,
-            escalation_reason=intelligence.reasoning_summary,
+            escalation_reason=reasoning,
             agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
         )
 
     state.metrics_engine.record_analysis(
-        verdict=intelligence.verdict,
+        verdict=verdict,
         was_agentic=True,
         was_hitl_escalated=escalated_hitl,
         plan_optimality=intelligence.plan_optimality_ratio,
-        gross_margin_protected=intelligence.strategy.gross_margin_protected_usd,
+        gross_margin_protected=0.0 if below_threshold else intelligence.strategy.gross_margin_protected_usd,
         reflection_applied=intelligence.resolution.reflection_applied,
         tool_success=len(intelligence.resolution.tools_executed),
         duration_ms=duration,
@@ -175,17 +202,19 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
 
     return {
         "competitor_sku": comp_rec.sku,
-        "resolution_tier": "ESCALATED_HITL" if escalated_hitl else "TIER_3_AGENTIC",
-        "verdict": intelligence.verdict,
+        "resolution_tier": (
+            "ESCALATED_HITL" if escalated_hitl else "TIER_2_CLASSICAL_ML" if no_match else "TIER_3_AGENTIC"
+        ),
+        "verdict": verdict,
         "confidence": intelligence.confidence,
-        "target_internal_sku": best_internal.sku,
-        "target_internal_title": best_internal.title_clean,
+        "target_internal_sku": None if no_match else best_internal.sku,
+        "target_internal_title": None if no_match else best_internal.title_clean,
         "competitor_effective_price": intelligence.effective_competitor_price,
-        "internal_price": best_internal.effective_price,
-        "price_anomaly": anomaly_rep.model_dump(),
-        "reasoning": intelligence.reasoning_summary,
+        "internal_price": None if no_match else best_internal.effective_price,
+        "price_anomaly": None if no_match else anomaly_rep.model_dump(),
+        "reasoning": reasoning,
         "duration_ms": duration,
-        "agentic_intelligence": intelligence.model_dump(),
+        "agentic_intelligence": None if no_match else intelligence.model_dump(),
         "ml_candidates": scored_candidates,
     }
 

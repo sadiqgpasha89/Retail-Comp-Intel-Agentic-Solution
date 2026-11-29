@@ -7,7 +7,10 @@ flowchart TD
     T2 --> D2{"tau"}
     D2 -- ">= 0.92" --> AUTO["DIRECT_SUBSTITUTE<br/>auto-commit"]
     D2 -- "0.65 to 0.92" --> T3["Tier 3: agents<br/>Plan, Execute, Reflect, Report"]
-    D2 -- "< 0.40" --> NONE["NO_INTERNAL_EQUIVALENT"]
+    D2 -- "< 0.65" --> W{"Agents find a warning?<br/>phantom stock / contradiction"}
+    W -- "yes" --> T4
+    W -- "no, 0.40 to 0.65" --> T4
+    W -- "no, < 0.40" --> NONE["NO_INTERNAL_EQUIVALENT"]
     T3 --> D3{"Resolved and consistent?"}
     D3 -- "yes" --> VERDICT["Verdict + hypothesis<br/>+ strategy suggestion"]
     D3 -- "contradictory / low confidence" --> T4["Tier 4: human review queue"]

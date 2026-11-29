@@ -54,12 +54,12 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | ID | Requirement | BR | Status |
 |---|---|---|---|
 | FR-13 | Tier 1: valid GTIN match resolves with confidence 1.0; honeypot signatures are quarantined | 07 | [built] |
-| FR-14 | Tier 2: candidate retrieval and pair score; ≥0.92 auto-commit, 0.65–0.92 escalate, <0.40 no equivalent | 07 | [demo] heuristic scorer, universal thresholds |
+| FR-14 | Tier 2: candidate retrieval and pair score; ≥0.92 auto-commit, 0.65–0.92 escalate, 0.40–0.65 human review, <0.40 no equivalent | 07 | [demo] heuristic scorer, universal thresholds |
 | FR-15 | Tier 3: agents (matcher, promo, strategy, reflection) investigate within a step budget, return a structured verdict with a reasoning summary | 07 | [demo] simulated LLM |
-| FR-16 | Tier 4: contradictory or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; in-memory, no reviewer identity |
+| FR-16 | Tier 4: borderline, contradictory, low-score warning or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; in-memory, no reviewer identity |
 | FR-17 | Eight match classes exist as a typed model, with a hard-conflict guard that downgrades any attempted auto-match across a pack-size, model, capacity, generation or bundle difference | 08, 09 | [built] as a library; the live pipeline still returns legacy verdicts (B-09) |
 | FR-18 | A match decision records evidence, method/tier, feature scores, confidence, model version, timestamp and reviewer override history | 08 | [partial] model defined, not persisted |
-| FR-19 | Live accuracy on the golden set is measurable (`POST /api/v1/pipelines/run-eval`, `make eval`) using the real pipeline, with misses listed | 25 | [built]: 7/8 |
+| FR-19 | Live accuracy on the golden set is measurable (`POST /api/v1/pipelines/run-eval`, `make eval`) using the real pipeline, with misses listed | 25 | [built]: 5/8 |
 
 ### 3.4 Price, promotion, availability
 
@@ -149,6 +149,21 @@ All routes are under `/api/v1`. Responses are JSON. Errors use standard HTTP sta
 | Graph | `GET /graph/subgraph` | knowledge graph |
 | Chaos | `GET /chaos/status`, `POST /chaos/inject`, `/chaos/reset` | resilience simulation |
 
+**Routing of `POST /intelligence/analyze`** (after Tier 1 finds no deterministic answer). τ is the score of the best candidate. The thresholds come from settings.
+
+| τ | `verdict` | `resolution_tier` | `target_internal_sku` | Review queue |
+|---|---|---|---|---|
+| τ ≥ 0.92 | `DIRECT_SUBSTITUTE` | `TIER_2_CLASSICAL_ML` | candidate | no |
+| 0.65 ≤ τ < 0.92 | agent verdict | `TIER_3_AGENTIC`, or `ESCALATED_HITL` for `CONTRADICTORY_LISTING` | candidate | only for `ESCALATED_HITL` |
+| 0.40 ≤ τ < 0.65 | `NEEDS_REVIEW` | `ESCALATED_HITL` | candidate, not accepted | yes |
+| τ < 0.40 | `NO_INTERNAL_EQUIVALENT` | `TIER_2_CLASSICAL_ML` | `null` | no |
+| τ < 0.65 with an agent warning | `UNFULFILLED_PHANTOM` or `CONTRADICTORY_LISTING` | `ESCALATED_HITL` | candidate, not accepted | yes |
+
+- An agent result never reports a `confidence` above τ.
+- For `NEEDS_REVIEW`, `agentic_intelligence` holds the agent proposal. It is not a decision.
+- For `NO_INTERNAL_EQUIVALENT`, `target_internal_title`, `internal_price`, `price_anomaly` and `agentic_intelligence` are `null`.
+- `force_agentic` sends a Tier 1 or auto-commit result to the agents. It does not change the review or reject thresholds.
+
 **Breaking change:** `POST /recommendations/approve` (which returned `APPROVED_AND_QUEUED` without checking anything) has been removed. Use the lifecycle endpoints above.
 
 ## 7. Non-functional behaviours
@@ -182,5 +197,5 @@ The plan's twelve end-to-end scenarios, assessed against what runs today.
 | 8 | Pricing recommendation using COGS, assumptions, floors enforced | **met** for the floor and assumptions; **partial** overall | Margin floor, MAP and bounds block approval; ranges need volume and elasticity that the demo lacks, so an explicit gap is shown |
 | 9 | Approval before any downstream write, with audit | **met** (by refusal) | Writes are disabled; approval, dry-run and audit are recorded; no real write path exists to test |
 | 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Injection scan and quarantine work on import; the rate limiter is tested as a library; agents are not yet protected; LLM outage handling is not tested against a real provider |
-| 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (7/8); per-category quality, promotion accuracy and cost are not measured |
+| 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (5/8); per-category quality, promotion accuracy and cost are not measured |
 | 12 | Clean-environment deploy with health, logs, metrics, backup, restore | **not met** | Not performed; deploy scaffolds are unvalidated |

@@ -17,7 +17,8 @@ logger = get_logger("datascience.tier2_ml.cross_encoder")
 class DecisionSplit(str, Enum):
     AUTO_COMMIT = "AUTO_COMMIT"                 # tau >= 0.92
     AGENTIC_ESCALATION = "AGENTIC_ESCALATION"   # 0.65 <= tau < 0.92
-    REJECT = "REJECT"                           # tau < 0.65
+    HUMAN_REVIEW = "HUMAN_REVIEW"               # 0.40 <= tau < 0.65
+    REJECT = "REJECT"                           # tau < 0.40, or not a finite number
 
 
 class ScoredCandidatePair(BaseModel):
@@ -38,9 +39,11 @@ class CrossEncoderScorer:
         self,
         auto_commit_threshold: float = settings.auto_commit_threshold,
         escalation_threshold: float = settings.agentic_escalation_threshold,
+        reject_threshold: float = settings.reject_threshold,
     ):
         self.auto_commit_threshold = auto_commit_threshold
         self.escalation_threshold = escalation_threshold
+        self.reject_threshold = reject_threshold
 
     def score_pair(
         self,
@@ -74,18 +77,22 @@ class CrossEncoderScorer:
         )
         # A bare clamp turns +inf into 1.0 (auto-commit) and NaN into 0.0, so invalid input stays invalid.
         tau = float(min(1.0, max(0.0, tau))) if math.isfinite(tau) else math.nan
+        tau = round(tau, 4)  # decide on the same score that the response reports
 
-        if tau >= self.auto_commit_threshold:
+        # `not >=` also rejects NaN. This test is first, so no other threshold can lift a rejected score.
+        if not tau >= self.reject_threshold:
+            decision = DecisionSplit.REJECT
+        elif tau >= self.auto_commit_threshold:
             decision = DecisionSplit.AUTO_COMMIT
         elif tau >= self.escalation_threshold:
             decision = DecisionSplit.AGENTIC_ESCALATION
         else:
-            decision = DecisionSplit.REJECT
+            decision = DecisionSplit.HUMAN_REVIEW
 
         return ScoredCandidatePair(
             competitor_sku=competitor_rec.sku,
             internal_sku=internal_rec.sku,
-            score=round(tau, 4),
+            score=tau,
             decision=decision,
             brand_match=brand_match,
             category_match=category_match,

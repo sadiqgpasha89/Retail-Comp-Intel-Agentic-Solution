@@ -37,7 +37,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | Check | Result |
 |---|---|
 | Unit tests (`tests/unit`, including 71 domain tests and 8 route-handler tests) | **101 passed** |
-| Golden benchmark, live pipeline, 8 synthetic cases | **7 / 8 (87.5%)**. Miss: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`) |
+| Golden benchmark, live pipeline, 8 synthetic cases | **5 / 8 (62.5%)** with the thresholds enforced. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (score 0.40 to 0.65, sent to review). The scorer is a heuristic and is not calibrated |
 | HTTP integration, edge-case and performance suites | Updated but **not executed in the build environment** (no network, no real FastAPI install). Run `make test` with dependencies installed |
 
 An earlier version of this repository reported 100% benchmark accuracy by scoring scripted answers, and displayed hard-coded latency and quality figures as live telemetry. Both were removed; metrics now report only what is measured.
@@ -51,9 +51,9 @@ An earlier version of this repository reported 100% benchmark accuracy by scorin
 ![Four-tier decision flow](diagrams/rendered/03-four-tier-decision-flow.svg)
 
 1. **Deterministic:** valid GTIN checksum matches (τ = 1.0), brand/category gates, honeypot quarantine.
-2. **Classical ML:** bi-encoder retrieval and cross-encoder scoring. τ ≥ 0.92 auto-commits, 0.65 to 0.92 goes to agents, below 0.40 means no equivalent. The thresholds are universal defaults, not calibrated per category.
+2. **Classical ML:** bi-encoder retrieval and cross-encoder scoring. τ ≥ 0.92 auto-commits, 0.65 to 0.92 goes to agents, 0.40 to 0.65 goes to human review, below 0.40 means no equivalent. Below 0.65 the agents cannot accept a match. They can only report phantom stock or a contradictory listing for review. The thresholds are universal defaults, not calibrated per category.
 3. **Agentic arbitration:** Supervisor, Matcher, Promo, Strategy and Reflection agents in a Plan, Execute, Reflect, Report loop within a step budget. Competitor-intent labels are hypotheses, not findings.
-4. **Human review:** contradictory or low-confidence cases enter a review queue; decisions feed a concept-drift test.
+4. **Human review:** borderline, contradictory or low-confidence cases enter a review queue; decisions feed a concept-drift test.
 
 ### Governed layer
 

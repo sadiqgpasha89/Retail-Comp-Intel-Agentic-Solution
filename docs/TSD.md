@@ -68,7 +68,7 @@ State is per process. With `--workers > 1` each worker has its own in-memory reg
 
 ### 3.2 Request paths
 
-- **Analysis:** `/intelligence/analyze` normalises the competitor payload, runs Tier 1; if unresolved, Tier 2 retrieval and scoring; between thresholds, Tier 3 agents; contradictory or low-confidence results are queued for review. Each completed analysis is recorded in the metrics engine with its duration.
+- **Analysis:** `/intelligence/analyze` normalises the competitor payload, runs Tier 1; if unresolved, Tier 2 retrieval and scoring; from 0.65, Tier 3 agents; below 0.65 no match is accepted; borderline, contradictory, warning and low-confidence results are queued for review (routing table in FSD). Each completed analysis is recorded in the metrics engine with its duration.
 - **Recommendations:** the legacy `RecommendationEngine` produces `MerchandisingAction`s; the API registers each as a governed `Recommendation` and returns it with a `workflow_id`. Lifecycle calls go through `RecommendationWorkflow`.
 - **Import:** `POST /imports` checks the compliance gate, stores the raw body as evidence, parses rows, appends observations, writes an audit event.
 

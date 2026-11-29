@@ -39,7 +39,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 ## ADR-002: Four tiers with one naming scheme
 
 **Context.** Earlier documents called the design "tri-tier" while describing four stages, and listed different thresholds in different places.
-**Decision.** Four tiers everywhere: (1) deterministic rules, (2) classical ML, (3) agentic arbitration, (4) human review. Tier 2 splits at τ ≥ 0.92 (auto-commit), 0.65–0.92 (agents), < 0.40 (no equivalent); those values live in settings.
+**Decision.** Four tiers everywhere: (1) deterministic rules, (2) classical ML, (3) agentic arbitration, (4) human review. Tier 2 splits at τ ≥ 0.92 (auto-commit), 0.65–0.92 (agents), 0.40–0.65 (human review), < 0.40 (no equivalent); those values live in settings. Below 0.65 an agent cannot accept a match. It can only raise a phantom-stock or contradictory-listing warning for review. An agent never raises the confidence above τ.
 **Consequences.** Docs, UI and code agree. The thresholds are universal defaults, not calibrated per category (plan section 2.3 requires calibration; B-10).
 **Status.** Accepted.
 
@@ -95,7 +95,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 
 **Context.** The repository previously displayed constants (latency, recall, faithfulness, "margin protected") as live telemetry, and reported 100% golden accuracy by scoring scripted answers.
 **Decision.** The metrics engine returns only values derived from recorded analyses or live drift calculations; anything else is omitted (`None`, excluded from JSON). The registry ships no fabricated metrics. Golden evaluation runs each benchmark SKU through the real pipeline and lists misses; an empty benchmark scores 0, not 1. Dollar figures built on assumed volumes are named, labelled illustrative, and the recommendation layer states an explicit gap instead.
-**Consequences.** Numbers on screen may be fewer, and the honest benchmark result is 7/8, not 100%. The UI shows nothing or `n/a` where nothing was measured. Offline model-quality metrics need an evaluation job (B-10).
+**Consequences.** Numbers on screen may be fewer, and the honest benchmark result is 5/8, not 100%. The UI shows nothing or `n/a` where nothing was measured. Offline model-quality metrics need an evaluation job (B-10).
 **Status.** Accepted.
 
 ## ADR-011: Decimal money and explicit units, tax, shipping and conditions

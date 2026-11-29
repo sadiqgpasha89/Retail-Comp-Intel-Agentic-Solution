@@ -78,13 +78,14 @@ class MatcherAgent:
 
         unit_price = round(competitor_rec.effective_price / max(1, pack_size), 4)
 
-        # 4. Formulate Verdict
+        # 4. Formulate Verdict. Every branch reports initial_tau as the confidence:
+        # no agent finding is calibrated, so none may raise the evidence score.
         if refl_verdict.corrected_match_type == "CONTRADICTORY_LISTING":
             return MatcherResolution(
                 competitor_sku=competitor_rec.sku,
                 target_internal_sku=candidate_internal_rec.sku,
                 match_type="CONTRADICTORY_LISTING",
-                confidence=0.89,
+                confidence=initial_tau,
                 normalized_pack_size=pack_size,
                 normalized_unit_price=unit_price,
                 reasoning=refl_verdict.explanation,
@@ -97,7 +98,7 @@ class MatcherAgent:
                 competitor_sku=competitor_rec.sku,
                 target_internal_sku=candidate_internal_rec.sku,
                 match_type="EQUIVALENT_PRIVATE_LABEL",
-                confidence=0.92,
+                confidence=initial_tau,
                 normalized_pack_size=pack_size,
                 normalized_unit_price=unit_price,
                 reasoning=(
@@ -113,7 +114,7 @@ class MatcherAgent:
                 competitor_sku=competitor_rec.sku,
                 target_internal_sku=candidate_internal_rec.sku,
                 match_type="EXACT_MATCH",
-                confidence=0.88,
+                confidence=initial_tau,
                 normalized_pack_size=pack_size,
                 normalized_unit_price=unit_price,
                 reasoning=refl_verdict.explanation,
@@ -126,7 +127,7 @@ class MatcherAgent:
             competitor_sku=competitor_rec.sku,
             target_internal_sku=candidate_internal_rec.sku,
             match_type="DIRECT_SUBSTITUTE",
-            confidence=round(max(0.85, initial_tau), 3),
+            confidence=initial_tau,
             normalized_pack_size=pack_size,
             normalized_unit_price=unit_price,
             reasoning=(

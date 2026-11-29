@@ -16,7 +16,10 @@ class HealthResponse(BaseModel):
 class IntelligenceRequest(BaseModel):
     competitor_sku: str = Field(..., description="Competitor SKU identifier to resolve")
     top_k_candidates: int = Field(default=5, ge=1, le=20)
-    force_agentic: bool = Field(default=False, description="Override tri-tier split and force agentic escalation")
+    force_agentic: bool = Field(
+        default=False,
+        description="Send a Tier 1 or auto-commit result to the agents. The review and reject thresholds still apply.",
+    )
 
 
 class IntelligenceResponse(BaseModel):
