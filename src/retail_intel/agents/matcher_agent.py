@@ -22,7 +22,7 @@ class MatcherResolution(BaseModel):
     match_type: str  # "EXACT_MATCH", "EQUIVALENT_PRIVATE_LABEL", "DIRECT_SUBSTITUTE", "CONTRADICTORY_LISTING"
     confidence: float
     normalized_pack_size: int
-    normalized_unit_price: float
+    normalized_unit_price: Optional[float]
     reasoning: str
     tools_executed: List[str] = Field(default_factory=list)
     reflection_applied: bool = False
@@ -105,7 +105,8 @@ class MatcherAgent:
         if refl_verdict.corrected_pack_size is not None:
             pack_size = refl_verdict.corrected_pack_size
 
-        unit_price = round(competitor_rec.effective_price / max(1, pack_size), 4)
+        price = competitor_rec.effective_price
+        unit_price = None if price is None else round(price / max(1, pack_size), 4)
 
         # 4. Formulate Verdict. Every branch reports initial_tau as the confidence:
         # no agent finding is calibrated, so none may raise the evidence score.

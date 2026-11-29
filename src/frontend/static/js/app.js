@@ -462,7 +462,9 @@ function renderCompetitorTable(items) {
       badgeText = 'MAP Violation';
     }
 
-    const hasDiscount = item.final_effective_price < item.scraped_base_price;
+    const price = item.price || {};
+    const hasDiscount = item.effective_price !== null && price.source_currency === price.currency
+      && item.effective_price < item.scraped_base_price;
     const catShort = (item.raw_category || 'General').split('>').slice(-1)[0].trim();
 
     tr.innerHTML = `
@@ -473,14 +475,14 @@ function renderCompetitorTable(items) {
       <td><span class="sku-code">${item.competitor_sku}</span></td>
       <td><strong>${item.title}</strong></td>
       <td><span class="badge badge-info" style="font-size:0.7rem;">${catShort}</span></td>
-      <td>$${item.scraped_base_price.toFixed(2)}</td>
+      <td>${formatMoney(item.scraped_base_price, price.source_currency)}</td>
       <td>
-        ${hasDiscount ? `<span class="price-strike">$${item.scraped_base_price.toFixed(2)}</span>` : ''}
-        <span class="price-active text-cyan">$${item.final_effective_price.toFixed(2)}</span>
+        ${hasDiscount ? `<span class="price-strike">${formatMoney(item.scraped_base_price, price.source_currency)}</span>` : ''}
+        <span class="price-active text-cyan" title="${escapeHtml(price.gap || '')}">${formatMoney(item.effective_price, price.currency)}</span>
       </td>
       <td>
-        <span class="badge ${item.stock_status === 'IN_STOCK' ? 'badge-success' : 'badge-danger'}">
-          ${item.stock_status} (${item.fulfillment_latency_days}d)
+        <span class="badge ${availabilityBadge(item.stock_status)}">
+          ${item.stock_status}${deliveryText(item.fulfillment_latency_days)}
         </span>
       </td>
       <td>
@@ -572,13 +574,13 @@ function renderComparisonView(data) {
           <span class="pdp-category">${compItem.raw_category || 'Electronics'}</span>
         </div>
         <div class="pdp-price-box">
-          <span class="pdp-price-label">Scraped Effective Price:</span>
-          <span class="pdp-price-val text-cyan">$${(data.competitor_effective_price || 0).toFixed(2)}</span>
+          <span class="pdp-price-label">Effective Price (per listing):</span>
+          <span class="pdp-price-val text-cyan">${formatMoney(data.competitor_effective_price, (data.price_breakdown || {}).currency)}</span>
         </div>
+        ${renderPriceBreakdown(data.price_breakdown)}
         <div class="pdp-specs-list">
-          <div class="spec-item"><strong>Fulfillment:</strong> ${compItem.stock_status || 'IN_STOCK'} (${compItem.fulfillment_latency_days || 1}d)</div>
+          <div class="spec-item"><strong>Availability:</strong> ${(data.availability || {}).state || 'UNKNOWN'}${deliveryText(compItem.fulfillment_latency_days)}</div>
           <div class="spec-item"><strong>OEM Factory ID:</strong> ${(compItem.specifications || {}).oem_factory_id || 'N/A'}</div>
-          <div class="spec-item"><strong>Coupon Clipped:</strong> $${(compItem.on_page_coupon || 0).toFixed(2)}</div>
         </div>
       </div>
     </div>
@@ -618,7 +620,7 @@ function renderComparisonView(data) {
         </div>
         <div class="pdp-price-box">
           <span class="pdp-price-label">Active Retail Price:</span>
-          <span class="pdp-price-val text-green">$${(data.internal_price || intItem.current_price || 0).toFixed(2)}</span>
+          <span class="pdp-price-val text-green">${formatMoney(data.internal_price ?? intItem.current_price, 'USD')}</span>
         </div>
         <div class="pdp-specs-list">
           <div class="spec-item"><strong>Cost of Goods (COGS):</strong> $${(intItem.cost_of_goods || 0).toFixed(2)}</div>
@@ -628,7 +630,74 @@ function renderComparisonView(data) {
         ` : '<h3 class="pdp-title">No internal equivalent</h3>'}
       </div>
     </div>
+    <div class="product-pdp-card" id="listing-signals" style="grid-column: 1 / -1;"></div>
   `;
+  loadListingSignals(data.competitor_sku);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// A missing amount is shown as missing, never as zero.
+function formatMoney(amount, currency) {
+  if (amount === null || amount === undefined) return 'Not comparable';
+  const code = currency || 'USD';
+  return `${code === 'USD' ? '$' : escapeHtml(code) + ' '}${Number(amount).toFixed(2)}`;
+}
+
+function availabilityBadge(state) {
+  if (state === 'IN_STOCK') return 'badge-success';
+  if (state === 'UNKNOWN') return 'badge-info';
+  return state === 'LOW_STOCK' || state === 'PREORDER' ? 'badge-warning' : 'badge-danger';
+}
+
+function deliveryText(days) {
+  return days === null || days === undefined ? '' : ` (${Number(days)}d)`;
+}
+
+function renderPriceBreakdown(quote) {
+  if (!quote) return '';
+  const lines = ((quote.breakdown || {}).lines || []).map(l => `
+    <div class="spec-item">${escapeHtml(l.label)}:
+      ${l.applied ? formatMoney(l.amount, quote.source_currency) : `not applied (${escapeHtml(l.reason)})`}</div>`).join('');
+  const fx = quote.fx
+    ? `<div class="spec-item">FX ${escapeHtml(quote.fx.from_currency)} &rarr; ${escapeHtml(quote.fx.to_currency)}
+         at ${Number(quote.fx.rate).toFixed(4)} (${escapeHtml(quote.fx.source)}, ${escapeHtml(quote.fx.as_of)})</div>` : '';
+  const gap = quote.gap ? `<div class="spec-item"><strong>Not comparable:</strong> ${escapeHtml(quote.gap)}</div>` : '';
+  const flags = (quote.flags || []).length
+    ? `<div class="spec-item"><strong>Flags:</strong> ${quote.flags.map(escapeHtml).join(', ')}</div>` : '';
+  return `<div class="pdp-specs-list"><strong>Price breakdown</strong>${lines}${fx}${gap}${flags}</div>`;
+}
+
+async function loadListingSignals(sku) {
+  const box = document.getElementById('listing-signals');
+  if (!box) return;
+  try {
+    const res = await fetch(`/api/v1/catalog/competitor/${encodeURIComponent(sku)}/signals`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const s = await res.json();
+    if (!box.isConnected) return;
+    const rows = (items, text) => items.length
+      ? items.map(i => `<div class="spec-item">${text(i)}</div>`).join('')
+      : '<div class="spec-item">None observed</div>';
+    box.innerHTML = `
+      <div class="pdp-body">
+        <h3 class="pdp-title">Price and availability history</h3>
+        <div class="pdp-specs-list"><strong>Prices</strong>${rows(s.price_history, p =>
+          `${escapeHtml(p.observed_at)}: ${formatMoney(p.quote.effective_price, p.quote.currency)}`)}</div>
+        <div class="pdp-specs-list"><strong>Availability</strong>${rows(s.availability_history, a =>
+          `${escapeHtml(a.observed_at)}: ${escapeHtml(a.availability.state)}`)}</div>
+        <div class="pdp-specs-list"><strong>Changes</strong>${rows(
+          [...s.price_changes.map(c => `Listed price ${c.direction} ${c.pct_change}%`),
+           ...s.availability_changes.map(c => c.detail)], escapeHtml)}</div>
+        <div class="pdp-specs-list"><strong>Hypotheses (unverified)</strong>${rows(s.hypotheses, h =>
+          `${escapeHtml(h.label)} (confidence ${Number(h.confidence).toFixed(2)}): ${escapeHtml(h.caveat)}`)}</div>
+      </div>`;
+  } catch (err) {
+    box.textContent = `History unavailable: ${err.message}`;
+  }
 }
 
 // ==========================================================================
@@ -745,7 +814,7 @@ function formatStreamDetails(details) {
   }
 
   if (details.effective_price !== undefined) {
-    return `<div>Net Checkout Price Discovered: <strong class="text-cyan">$${Number(details.effective_price).toFixed(2)}</strong></div>`;
+    return `<div>Effective Price: <strong class="text-cyan">${formatMoney(details.effective_price, 'USD')}</strong></div>`;
   }
 
   if (details.match_type) {

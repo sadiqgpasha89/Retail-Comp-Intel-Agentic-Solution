@@ -87,7 +87,7 @@ def test_on_demand_collection_reads_all_pages_with_provenance_and_quarantine(set
     run = service.work_once("w1")
     assert (run.status, run.pages, run.rows, run.rows_rejected, run.rows_quarantined) == (
         RunStatus.SUCCEEDED, 2, 5, 1, 1)
-    assert run.listings_added == 2 and run.listings_skipped == ["P-EUR"]
+    assert run.listings_added == 3 and run.listings_not_comparable == ["P-EUR"]
 
     first, second = feed.requests
     assert first.headers["authorization"] == "Bearer test-token"
@@ -110,9 +110,11 @@ def test_collected_listings_reach_the_analysis_that_the_api_uses(setup):
     service.work_once("w1")
     catalog = {c["competitor_sku"]: c for c in client.get("/api/v1/catalog/competitor").json()}
     coffee = catalog["P-COFFEE"]
-    assert (coffee["final_effective_price"], coffee["list_price"], coffee["competitor_name"]) == (
+    assert (coffee["effective_price"], coffee["list_price"], coffee["competitor_name"]) == (
         13.49, 15.99, "Partner Shop")
-    assert "P-HOSTILE" not in catalog and "P-EUR" not in catalog
+    assert "P-HOSTILE" not in catalog
+    # No FX table: the EUR listing is visible, and has no price rather than a one-to-one conversion.
+    assert catalog["P-EUR"]["effective_price"] is None and "FX_RATE_MISSING" in catalog["P-EUR"]["price"]["flags"]
     data = client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "P-COFFEE"}).json()
     assert data["competitor_effective_price"] == 13.49 and data["match_decision"]["competitor_listing_id"] == "P-COFFEE"
     assert data["content_flags"] == []
@@ -137,7 +139,7 @@ def test_a_second_run_is_incremental_and_counts_duplicates(setup):
     assert third.listings_updated == 1
     assert len(client.get("/api/v1/observations/history?kind=price&listing_id=P-COFFEE").json()) == 2
     catalog = client.get("/api/v1/catalog/competitor").json()
-    assert next(c for c in catalog if c["competitor_sku"] == "P-COFFEE")["final_effective_price"] == 12.0
+    assert next(c for c in catalog if c["competitor_sku"] == "P-COFFEE")["effective_price"] == 12.0
 
 
 def test_one_active_run_per_source(setup):
@@ -390,7 +392,7 @@ def test_worker_process_collects_from_an_http_endpoint(tmp_path):
                               capture_output=True, text=True, timeout=120)
         assert done.returncode == 0, done.stderr[-2000:]
         run = store.documents("collection_run", CollectionRun)["run_1"]
-        assert (run.status, run.pages, run.listings_added) == (RunStatus.SUCCEEDED, 2, 2), run.error
+        assert (run.status, run.pages, run.listings_added) == (RunStatus.SUCCEEDED, 2, 3), run.error
     finally:
         server.shutdown()
 

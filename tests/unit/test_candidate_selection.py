@@ -9,6 +9,7 @@ import pytest
 from retail_intel.api.routes.intelligence import analyze_competitor_sku
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
+from retail_intel.domain.listing_signals import ListingSignals
 from retail_intel.datascience.tier2_ml.cross_encoder import (
     CrossEncoderScorer,
     DecisionSplit,
@@ -45,6 +46,7 @@ def _pair(sku, score):
 async def _analyze(scores):
     """Runs the route with candidates retrieved in the order of `scores` ({sku: cross-encoder score})."""
     state = MagicMock()
+    state.signals.return_value = ListingSignals(listing_id="C-1")
     state.competitor_raw_dict = {"C-1": {"competitor_sku": "C-1"}}
     state.normalizer.normalize_competitor_payload.return_value = _record("C-1")
     state.rule_engine.evaluate.return_value.is_resolved = False

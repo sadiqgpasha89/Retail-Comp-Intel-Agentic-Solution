@@ -344,7 +344,7 @@ Typical actions: `propose`, `review`, `approve`, `approval_denied`, `approval_bl
 
 ### 7.6 Import file columns
 
-Required: `competitor_sku`, `title`, `price`, `currency`. Optional: `list_price`, `shipping_fee`, `pack_size`, `delivery_days`, `availability`, `observed_at` (ISO-8601, UTC assumed if naive), `gtin`, `brand`, `category`, `region`, `url`, `description`, `offers` (JSON).
+Required: `competitor_sku`, `title`, `price`, `currency`. Optional: `list_price`, `shipping_fee`, `pack_size`, `delivery_days`, `availability`, `observed_at` (ISO-8601, UTC assumed if naive), `gtin`, `brand`, `category`, `region`, `url`, `description`, `offers` (JSON), `tax_treatment`, `tax_rate`, `free_shipping_threshold`.
 
 ### 7.7 Match model
 

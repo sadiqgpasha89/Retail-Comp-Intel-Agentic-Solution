@@ -1,7 +1,9 @@
 """Pydantic request/response schemas for the Retail Competitor Intelligence API."""
 
-from typing import List, Optional
+from typing import List, Optional, Set
 from pydantic import BaseModel, Field
+
+from retail_intel.domain.pricing import Condition
 
 
 class HealthResponse(BaseModel):
@@ -20,6 +22,12 @@ class IntelligenceRequest(BaseModel):
         default=False,
         description="Send a Tier 1 or auto-commit result to the agents. The review and reject thresholds still apply.",
     )
+    quantity: int = Field(default=1, ge=1, le=1000, description="Listings bought; multi-buy and spend offers use it")
+    assume_conditions: Set[Condition] = Field(
+        default_factory=set,
+        description="Shopper conditions to assume (for example MEMBERSHIP). Without them such offers are not applied.",
+    )
+    include_shipping: bool = False
 
 
 class IntelligenceResponse(BaseModel):

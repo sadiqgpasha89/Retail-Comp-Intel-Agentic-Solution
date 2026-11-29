@@ -65,13 +65,13 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 
 | ID | Requirement | BR | Status |
 |---|---|---|---|
-| FR-20 | `compute_effective_price` returns list price, effective price and an itemised breakdown (each offer: applied or not, saving, reason, conditions) using Decimal arithmetic | 10 | [built] library |
+| FR-20 | `compute_effective_price` returns list price, effective price and an itemised breakdown (each offer: applied or not, saving, reason, conditions) using Decimal arithmetic | 10 | [built] |
 | FR-21 | Offer types: coupon code, clipped coupon, cart discount, multi-buy, bundle, threshold, loyalty, payment offer, limited-time. Conditions are of three kinds: *shopper* conditions (membership, new customer, app-only, payment instrument, geography, personalised) are never assumed and apply only when the caller states them; *basket* conditions (quantity/spend threshold) are evaluated against the basket; *access steps* (code, clip) are applied but always shown. Ineligible offers are listed with the reason | 11 | [built] |
 | FR-22 | Tax and shipping treatment is explicit; unit price normalised via the unit library; cross-currency requires supplied FX rates and errors otherwise | 10 | [built] |
-| FR-23 | Availability is classified as in-stock, low-stock, out-of-stock, preorder, backorder or **unknown** (with the delivery-promise window recorded alongside); unknown is never reported as out-of-stock | 13 | [built] library |
-| FR-24 | Phantom inventory is only raised as a hypothesis after repeated corroborating samples | 13 | [built] library |
+| FR-23 | Availability is classified as in-stock, low-stock, out-of-stock, preorder, backorder or **unknown** (with the delivery-promise window recorded alongside); unknown is never reported as out-of-stock | 13 | [built] |
+| FR-24 | Phantom inventory is only raised as a hypothesis after repeated corroborating samples | 13 | [built] |
 | FR-25 | A discount below list price sets `requires_map_review`; it is never an accusation | 14 | [built] |
-| FR-26 | Wire effective price, availability and signals into the analysis path and UI | 10, 13, 15 | [planned] (B-16) |
+| FR-26 | Wire effective price, availability and signals into the analysis path and UI | 10, 13, 15 | [built] |
 
 ### 3.5 Signals and strategy
 

@@ -15,11 +15,7 @@ router = APIRouter(prefix="/api/v1/metrics", tags=["metrics"])
 async def get_metrics(request: Request):
     """Returns real-time aggregated metrics across Business, Agentic, RAG, ML, and System planes."""
     state = get_app_state(request)
-    prices = [
-        c["final_effective_price"]
-        for c in state.competitor_raw_list
-        if c.get("final_effective_price") is not None
-    ]
+    prices = state.comparable_prices()
     drift_rep = state.drift_radar.run_comprehensive_audit(prices) if prices else None
     return state.metrics_engine.compute_metrics(
         psi_score=drift_rep.psi_score if drift_rep else None,

@@ -20,6 +20,7 @@ from typing import Any, Callable, List, MutableMapping, Optional, Tuple, Type
 from pydantic import BaseModel, Field
 
 from retail_intel.domain.availability import classify_availability
+from retail_intel.domain.pricing import TaxTreatment
 from retail_intel.domain.observations import (CollectionMethod, Observation, Provenance, QualityFlag, new_observation, price_values, sha256_hex)
 from retail_intel.domain.safety import should_quarantine
 
@@ -266,6 +267,11 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             price = _dec(row["price"])
             list_price = _dec(row.get("list_price")) or price
             ship = _dec(row.get("shipping_fee"))
+            free_ship = _dec(row.get("free_shipping_threshold"))
+            tax_rate = _dec(row.get("tax_rate"))
+            tax = str(row.get("tax_treatment") or "UNKNOWN").strip().upper()
+            if tax not in TaxTreatment.__members__:
+                raise ValueError(f"unknown tax_treatment: {row.get('tax_treatment')!r}")
             observed = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00")) if row.get("observed_at") else retrieved_at
             if observed.tzinfo is None:
                 observed = observed.replace(tzinfo=timezone.utc)
@@ -287,7 +293,8 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             flags.append(QualityFlag.UNVERIFIED_GTIN)
         listing_id = str(row["competitor_sku"]).strip()
         region = str(row.get("region") or source.region)
-        pv = price_values(list_price=list_price, sale_price=price if price < list_price else None, shipping_fee=ship, pack_size=pack)
+        pv = price_values(list_price=list_price, sale_price=price if price < list_price else None, shipping_fee=ship,
+                          pack_size=pack, tax_treatment=tax, tax_rate=tax_rate, free_shipping_threshold=free_ship)
         pv.update({"title": str(row["title"])[:500], "brand": row.get("brand"), "category": row.get("category"),
                    "gtin": gtin or None, "url": row.get("url")})
         res.observations.append(new_observation("price", prov, listing_id, observed, pv, region, str(row["currency"]), flags))

@@ -42,7 +42,7 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
     state.metrics_engine.reset()
     indexed_count = state.publish_catalog(int_raw, comp_raw, build_graph=True)
 
-    rec_summary = recommendation_engine.generate_recommendations(int_raw, comp_raw)
+    rec_summary = recommendation_engine.generate_recommendations(int_raw, comp_raw, fx=state.fx_rates())
 
     return {
         "status": "SUCCESS",
@@ -146,6 +146,7 @@ async def run_full_pipeline_lifecycle(request: Request):
         internal_catalog=ds["internal_catalog"],
         competitor_catalog=ds["competitor_catalog"],
         observations=ds["observations"],
+        fx=state.fx_rates(),
     )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)

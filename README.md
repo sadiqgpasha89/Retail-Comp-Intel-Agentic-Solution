@@ -24,8 +24,8 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | Hash-chained audit log; append-only observations and evidence; "as of" history | **Implemented and tested** |
 | Source registry with a compliance gate (permission never assumed; never-permitted actions) | **Implemented and tested** for the import path |
 | CSV/JSON listing import with reject/quarantine and retained evidence | **Implemented and tested** |
-| Promotion-adjusted effective price (Decimal, itemised, conditions explicit) | Implemented as a tested library; not yet driving the live pipeline |
-| Availability states (unknown ≠ out of stock), phantom-inventory hypothesis, price signals, assortment gaps | Implemented as tested libraries; not yet exposed in the UI/API |
+| Promotion-adjusted effective price (Decimal, itemised, conditions explicit) | Prices every catalog, analysis and recommendation result. Cross-currency needs an FX table that an administrator supplies |
+| Availability states (unknown ≠ out of stock), phantom-inventory hypothesis, price signals, assortment gaps | Availability, price and stock change signals and phantom-inventory hypotheses drive the analysis and approval policy and show in the API and dashboard (history comes from imported or collected observations). Assortment gaps remain a library |
 | Eight explicit match classes with a hard-conflict guard and stored match decisions | **Implemented and tested** on `/intelligence/analyze`; fact extraction is rule-based |
 | Scheduled and on-demand collection from a partner feed; product master import | **Implemented and tested** against test feeds; not proven with a real partner |
 | OIDC token authentication, role checks on every API route, separate data per tenant | **Implemented and tested** with locally signed tokens; not tried against a real identity provider. The dashboard has no login screen |
@@ -157,7 +157,7 @@ docker/  configs/  scripts/  tests/  docs/  diagrams/
 
 ## Known gaps and roadmap
 
-The prioritised backlog (auth, persisted source registry, a proven real source, alerts, reports, trained matching models and a larger labelled benchmark, wiring the pricing library into the live pipeline, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
+The prioritised backlog (auth, persisted source registry, a proven real source, alerts, reports, trained matching models and a larger labelled benchmark, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
 
 ## License
 

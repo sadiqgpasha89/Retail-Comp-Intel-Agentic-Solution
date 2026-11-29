@@ -19,6 +19,8 @@ from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
 from retail_intel.agents.boundary import content_flags
 from retail_intel.agents.llm_arbiter import LLMInvocation
 from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
+from retail_intel.domain.listing_price import QuoteRequest
+from retail_intel.domain.listing_signals import ListingSignals
 from retail_intel.domain.match_classes import (
     LEGACY_VERDICT_TO_CLASS, MatchClass, MatchDecision, MatchEvidence, MatchTier,
     guard_auto_match, listing_conflicts,
@@ -42,7 +44,8 @@ MODEL_VERSIONS = {
 def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candidate=None, proposed: Optional[str] = None,
               features: Optional[Dict[str, float]] = None, needs_review: bool = False,
               agentic_evidence: Optional[Dict[str, Any]] = None,
-              llm: Optional[LLMInvocation] = None) -> Tuple[Dict[str, Any], bool]:
+              llm: Optional[LLMInvocation] = None,
+              signals: Optional[ListingSignals] = None) -> Tuple[Dict[str, Any], bool]:
     """The one exit of the analysis: maps the verdict to a match class, applies the hard-conflict guard,
     stores the decision and queues each NEEDS_REVIEW result. Returns the response and whether it was queued."""
     verdict = response["verdict"]
@@ -73,6 +76,13 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
             response["agentic_intelligence"] = None
     response["content_flags"] = flags
 
+    # Change signals: a suspect price move or stock contradiction waits for a person before any acceptance.
+    if signals and signals.review_reasons and match_class != MatchClass.NO_MATCH:
+        match_class = MatchClass.NEEDS_REVIEW
+        if response["verdict"] not in WARNING_VERDICTS:
+            response["verdict"] = "NEEDS_REVIEW"
+        response["reasoning"] = "Observed changes need review: " + ", ".join(signals.review_reasons)
+
     matched = candidate is not None and match_class != MatchClass.NO_MATCH
     decision = MatchDecision(
         decision_id=f"md_{uuid.uuid4().hex}",
@@ -90,6 +100,10 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
     listings = {"competitor_listing": comp_rec.raw_payload_ref}
     if candidate is not None:
         listings["internal_product"] = candidate.raw_payload_ref
+    # The exact price and availability that this decision saw, kept with the source records.
+    listings["price_evidence"] = {key: response.get(key) for key in (
+        "competitor_effective_price", "competitor_comparison_price", "price_breakdown", "internal_price_breakdown",
+        "availability", "signal_review_reasons")}
     queued = match_class == MatchClass.NEEDS_REVIEW and candidate is not None
     with state.observations.transaction():  # never a NEEDS_REVIEW record without its review task
         state.record_match_decision(decision, listings)
@@ -109,6 +123,41 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
     response["match_class"] = match_class.value
     response["match_decision"] = decision.model_dump(mode="json")
     return response, queued
+
+
+def _price_view(comp_rec: NormalizedProductRecord, internal_rec: Optional[NormalizedProductRecord],
+                signals: ListingSignals) -> Dict[str, Any]:
+    """The price, availability and signal fields of an analysis response."""
+    quote = comp_rec.price
+    compared = quote.for_pack(internal_rec.pack_size) if internal_rec else None
+    return {
+        "competitor_effective_price": comp_rec.effective_price,
+        # The competitor price for the number of items in our pack: the figure that is compared with ours.
+        "competitor_comparison_price": None if compared is None else float(compared),
+        "price_breakdown": quote.model_dump(mode="json"),
+        "internal_price_breakdown": internal_rec.price.model_dump(mode="json") if internal_rec else None,
+        "availability": comp_rec.availability.model_dump(mode="json"),
+        "price_changes": [c.model_dump(mode="json") for c in signals.price_changes],
+        "availability_changes": [c.model_dump(mode="json") for c in signals.availability_changes],
+        "hypotheses": [h.model_dump(mode="json") for h in signals.hypotheses],
+        "signal_review_reasons": signals.review_reasons,
+    }
+
+
+def _anomaly(state, comp_rec: NormalizedProductRecord,
+             internal_rec: Optional[NormalizedProductRecord]) -> Optional[Dict[str, Any]]:
+    """The price anomaly check, only when both prices exist and compare."""
+    if internal_rec is None or internal_rec.effective_price is None:
+        return None
+    compared = comp_rec.price.for_pack(internal_rec.pack_size)
+    if compared is None:
+        return None
+    raw = internal_rec.raw_payload_ref or {}
+    return state.anomaly_detector.evaluate_price_change(
+        internal_price=internal_rec.effective_price,
+        internal_cogs=float(raw.get("cost_of_goods", internal_rec.effective_price * 0.55)),
+        competitor_price=float(compared),
+    ).model_dump()
 
 
 @router.get("/decisions/{decision_id}", response_model=MatchDecision, dependencies=[Depends(can_read)])
@@ -140,7 +189,10 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     if not comp_data:
         raise HTTPException(status_code=404, detail=f"Competitor SKU '{req.competitor_sku}' not found in catalog")
 
-    comp_rec: NormalizedProductRecord = state.normalizer.normalize_competitor_payload(comp_data)
+    pricing = QuoteRequest(quantity=req.quantity, assume_conditions=req.assume_conditions,
+                           include_shipping=req.include_shipping)
+    comp_rec: NormalizedProductRecord = state.normalizer.normalize_competitor_payload(comp_data, pricing)
+    signals = state.signals(comp_rec.sku)
 
     # 2. TIER 1: Deterministic Rules
     rule_res: RuleResolution = state.rule_engine.evaluate(comp_rec)
@@ -150,15 +202,8 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         target_rec = state.internal_dict.get(target_sku) if target_sku else None
 
         # Use real internal product price for anomaly detection — NOT a hardcoded value
-        internal_price = target_rec.effective_price if target_rec else comp_rec.effective_price
-        internal_raw = target_rec.raw_payload_ref if target_rec else {}
-        internal_cogs = float(internal_raw.get("cost_of_goods", internal_price * 0.55))
-
-        anomaly_rep = state.anomaly_detector.evaluate_price_change(
-            internal_price=internal_price,
-            internal_cogs=internal_cogs,
-            competitor_price=comp_rec.effective_price,
-        )
+        internal_price = target_rec.effective_price if target_rec else None
+        anomaly_rep = _anomaly(state, comp_rec, target_rec)
 
         duration = round((time.time() - t0) * 1000, 2)
         response = {
@@ -168,15 +213,16 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "confidence": rule_res.confidence,
             "target_internal_sku": target_sku,
             "target_internal_title": target_rec.title_clean if target_rec else None,
-            "competitor_effective_price": comp_rec.effective_price,
+            **_price_view(comp_rec, target_rec, signals),
             "internal_price": internal_price,
-            "price_anomaly": anomaly_rep.model_dump(),
+            "price_anomaly": anomaly_rep,
             "reasoning": rule_res.reason,
             "duration_ms": duration,
             "agentic_intelligence": None,
             "ml_candidates": [],
         }
-        response, queued = _finalize(state, comp_rec, response, MatchTier.DETERMINISTIC, candidate=target_rec)
+        response, queued = _finalize(state, comp_rec, response, MatchTier.DETERMINISTIC, candidate=target_rec,
+                                     signals=signals)
         state.metrics_engine.record_analysis(
             verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
         return response
@@ -204,7 +250,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "verdict": "NO_INTERNAL_EQUIVALENT",
             "confidence": 0.0,
             "target_internal_sku": None,
-            "competitor_effective_price": comp_rec.effective_price,
+            **_price_view(comp_rec, None, signals),
             "reasoning": (
                 "No retrieved candidate received a valid score."
                 if candidates
@@ -214,19 +260,15 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": [],
         }
-        return _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML)[0]
+        return _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML, signals=signals)[0]
 
     best_internal, best_score = top_candidate
     features = {"tau": best_score.score, **best_score.feature_compatibility}
 
     # Anomaly detection using REAL internal product data — fixed hardcoded values bug
     internal_raw = best_internal.raw_payload_ref or {}
-    internal_cogs = float(internal_raw.get("cost_of_goods", best_internal.effective_price * 0.55))
-    anomaly_rep = state.anomaly_detector.evaluate_price_change(
-        internal_price=best_internal.effective_price,
-        internal_cogs=internal_cogs,
-        competitor_price=comp_rec.effective_price,
-    )
+    internal_cogs = float(internal_raw.get("cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
+    anomaly_rep = _anomaly(state, comp_rec, best_internal)
 
     # Tier 2 auto-commit (tau >= 0.92)
     if best_score.decision == DecisionSplit.AUTO_COMMIT and not req.force_agentic:
@@ -238,16 +280,16 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "confidence": best_score.score,
             "target_internal_sku": best_internal.sku,
             "target_internal_title": best_internal.title_clean,
-            "competitor_effective_price": comp_rec.effective_price,
+            **_price_view(comp_rec, best_internal, signals),
             "internal_price": best_internal.effective_price,
-            "price_anomaly": anomaly_rep.model_dump(),
+            "price_anomaly": anomaly_rep,
             "reasoning": f"High-confidence semantic equivalence (tau = {best_score.score}). Auto-committed.",
             "duration_ms": duration,
             "agentic_intelligence": None,
             "ml_candidates": scored_candidates,
         }
         response, queued = _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML, candidate=best_internal,
-                                     features=features)
+                                     features=features, signals=signals)
         state.metrics_engine.record_analysis(
             verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
         return response
@@ -293,9 +335,9 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         "confidence": intelligence.confidence,
         "target_internal_sku": None if no_match else best_internal.sku,
         "target_internal_title": None if no_match else best_internal.title_clean,
-        "competitor_effective_price": intelligence.effective_competitor_price,
+        **_price_view(comp_rec, None if no_match else best_internal, signals),
         "internal_price": None if no_match else best_internal.effective_price,
-        "price_anomaly": None if no_match else anomaly_rep.model_dump(),
+        "price_anomaly": None if no_match else anomaly_rep,
         "reasoning": reasoning,
         "duration_ms": duration,
         "agentic_intelligence": None if no_match else intelligence.model_dump(),
@@ -305,7 +347,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         state, comp_rec, response, MatchTier.AGENTIC, candidate=None if no_match else best_internal,
         proposed=intelligence.verdict, features=features, needs_review=needs_review,
         agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
-        llm=intelligence.resolution.llm,
+        llm=intelligence.resolution.llm, signals=signals,
     )
     accepted = not no_match and response["match_class"] != MatchClass.NEEDS_REVIEW.value
 
@@ -356,7 +398,8 @@ async def stream_reasoning(
         # Fallback to normalized internal item
         best_internal = state.normalizer.normalize_internal_product(state.internal_raw_list[0])
 
-    cogs_val = float((best_internal.raw_payload_ref or {}).get("cost_of_goods", best_internal.effective_price * 0.55))
+    cogs_val = float((best_internal.raw_payload_ref or {}).get(
+        "cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
 
     async def event_generator():
         """True incremental SSE: yields each step as it completes (not buffered)."""

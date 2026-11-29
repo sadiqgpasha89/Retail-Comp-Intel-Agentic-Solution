@@ -17,6 +17,8 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Protocol
 from pydantic import BaseModel, Field
 
 from retail_intel.domain.audit import AuditLog
+from retail_intel.domain.availability import AvailabilityState
+from retail_intel.domain.listing_price import PURCHASABLE
 from retail_intel.domain.store import ObservationStore
 
 
@@ -101,6 +103,11 @@ class SkuContext(BaseModel):
     price_floor: Optional[Decimal] = None
     price_ceiling: Optional[Decimal] = None
     region: Optional[str] = None
+    # Current facts of the competitor listing behind a recommendation, when there is one.
+    competitor_checked: bool = False
+    competitor_price: Optional[Decimal] = None
+    competitor_availability: Optional[AvailabilityState] = None
+    competitor_review_reasons: List[str] = Field(default_factory=list)
 
 
 class PolicyConfig(BaseModel):
@@ -128,6 +135,8 @@ class PolicyEngine:
             v.append(PolicyViolation(code="REGION_NOT_ALLOWED", message=f"Region {rec.region} not in allowed regions"))
         if rec.rec_type == RecType.EVALUATE_PROMOTION and ctx.inventory_units == 0:
             v.append(PolicyViolation(code="NO_STOCK_FOR_PROMOTION", message="Cannot promote a SKU with zero inventory"))
+        if rec.rec_type == RecType.REVIEW_PRICE and ctx.competitor_checked:
+            v += self._competitor_checks(rec, ctx)
         p = rec.proposed_price
         if p is None or rec.rec_type not in PRICE_ACTIONS:
             return v
@@ -149,6 +158,29 @@ class PolicyEngine:
             v.append(PolicyViolation(code="CHANGE_TOO_LARGE", message=f"Change exceeds {c.max_change_pct}% bound"))
         return v
 
+    @staticmethod
+    def _competitor_checks(rec: "Recommendation", ctx: SkuContext) -> List[PolicyViolation]:
+        """A price move that follows a competitor needs a current, comparable and purchasable competitor offer."""
+        v: List[PolicyViolation] = []
+        state = ctx.competitor_availability
+        if state in (None, AvailabilityState.UNKNOWN):
+            v.append(PolicyViolation(code="COMPETITOR_AVAILABILITY_UNKNOWN",
+                                     message="Competitor availability is unknown; verify it before a price change"))
+        elif state not in PURCHASABLE:
+            v.append(PolicyViolation(code="COMPETITOR_NOT_PURCHASABLE",
+                                     message=f"Competitor listing is {state.value}"))
+        if ctx.competitor_price is None:
+            v.append(PolicyViolation(code="COMPETITOR_PRICE_NOT_COMPARABLE",
+                                     message="The competitor listing has no comparable price"))
+        elif rec.competitor_price is not None and ctx.competitor_price != rec.competitor_price:
+            v.append(PolicyViolation(
+                code="COMPETITOR_PRICE_CHANGED",
+                message=f"Competitor price is now {ctx.competitor_price}, was {rec.competitor_price}"))
+        if ctx.competitor_review_reasons:
+            v.append(PolicyViolation(code="SIGNAL_NEEDS_REVIEW",
+                                     message="Unreviewed signals: " + ", ".join(ctx.competitor_review_reasons)))
+        return v
+
 
 class DecisionRecord(BaseModel):
     actor: str
@@ -167,6 +199,10 @@ class Recommendation(BaseModel):
     region: Optional[str] = None
     current_price: Optional[Decimal] = None
     proposed_price: Optional[Decimal] = None
+    # The canonical competitor price (catalog currency, per listing), its breakdown and availability.
+    competitor_price: Optional[Decimal] = None
+    competitor_availability: Optional[str] = None
+    price_breakdown: Optional[Dict[str, Any]] = None
     rationale: str
     evidence_ids: List[str] = Field(default_factory=list)
     assumptions: List[str] = Field(default_factory=list)

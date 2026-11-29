@@ -63,9 +63,14 @@ class CrossEncoderScorer:
         token_jaccard = intersection / max(1, union)
 
         # Price ratio alignment
-        c_price = max(0.01, competitor_rec.effective_price)
-        i_price = max(0.01, internal_rec.effective_price)
-        price_ratio = min(c_price, i_price) / max(c_price, i_price)
+        # A price that cannot be compared is missing evidence: it never raises the score.
+        price_ratio = 0.0
+        if competitor_rec.effective_price is not None and internal_rec.effective_price is not None:
+            quote = competitor_rec.price  # compare the same number of items
+            compared = quote.for_pack(internal_rec.pack_size)
+            c_price = max(0.01, float(compared) if compared is not None else competitor_rec.effective_price)
+            i_price = max(0.01, internal_rec.effective_price)
+            price_ratio = min(c_price, i_price) / max(c_price, i_price)
 
         # Composite score tau
         tau = (

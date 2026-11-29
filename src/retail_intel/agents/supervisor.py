@@ -33,8 +33,8 @@ class ComprehensiveAgentIntelligence(BaseModel):
     target_internal_sku: Optional[str]
     verdict: str  # "EXACT_MATCH", "EQUIVALENT_PRIVATE_LABEL", "DIRECT_SUBSTITUTE", "UNFULFILLED_PHANTOM", "CONTRADICTORY_LISTING", "HONEYPOT_TRAP"
     confidence: float
-    effective_competitor_price: float
-    normalized_unit_price: float
+    effective_competitor_price: Optional[float]
+    normalized_unit_price: Optional[float]
     promotions: PromoDissectionResult
     strategy: StrategicHypothesis
     resolution: MatcherResolution
@@ -92,7 +92,7 @@ class SupervisorAgent:
             step_number=step_idx,
             phase="EXECUTE",
             agent="PromoAgent",
-            action="Simulate checkout and discover basket discount",
+            action="Apply eligible offers to the observed price",
             details={
                 "effective_price": promo_res.final_effective_price,
                 "mechanic": promo_res.promotional_mechanic,
@@ -251,7 +251,7 @@ class SupervisorAgent:
             step_number=step_idx,
             phase="EXECUTE",
             agent="PromoAgent",
-            action="Simulate checkout and discover basket discount",
+            action="Apply eligible offers to the observed price",
             details={"effective_price": promo_res.final_effective_price},
             duration_ms=round((time.time() - t0) * 1000, 2),
         )

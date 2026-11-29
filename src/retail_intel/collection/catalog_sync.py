@@ -4,45 +4,42 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from pydantic import BaseModel
 
+from retail_intel.domain.listing_price import quote_listing
+from retail_intel.domain.listing_signals import observation_record, observed_availability
 from retail_intel.domain.sources import CompetitorSource
-
-CATALOG_CURRENCY = "USD"  # the analysis compares amounts without conversion
 
 
 class SyncReport(BaseModel):
     added: int = 0
     updated: int = 0
-    skipped_currency: List[str] = []
+    not_comparable: List[str] = []     # in the catalog, but without a comparable price (for example no FX rate)
     skipped_conflict: List[str] = []   # the listing ID already belongs to another competitor
 
 
-_STOCK = {"IN_STOCK": "IN_STOCK", "LOW_STOCK": "LOW_STOCK", "OUT_OF_STOCK": "OUT_OF_STOCK",
-          "BACKORDER": "BACKORDER", "PREORDER": "PREORDER"}
-
-
 def _listing(state, source: CompetitorSource, listing_id: str) -> Optional[Dict[str, Any]]:
-    """The catalog record of one listing from its latest usable (not quarantined) observations."""
+    """The catalog record of one listing from its latest usable (not quarantined) observations.
+    The record holds the observed price facts; `quote_listing` calculates every price from them."""
     query = dict(tenant_id=state.tenant_id, listing_id=listing_id, competitor_id=source.competitor_id)
     price = state.observations.latest(kind="price", **query)
     if price is None:
         return None
     values = price.values
-    amount = float(values.get("sale_price") or values["list_price"])
+    promotion = state.observations.latest(kind="promotion", **query)
     stock = state.observations.latest(kind="availability", **query)
-    availability = stock.values if stock else {}
-    status = str(availability.get("state") or availability.get("status") or "").upper()
-    days = availability.get("delivery_max_days")
+    # A status observed before the current price does not describe the current listing.
+    current = stock is not None and stock.observed_at >= price.observed_at
+    availability = observed_availability(stock.values if current else {})
     return {
         "competitor_id": source.competitor_id, "competitor_name": source.merchant, "competitor_sku": listing_id,
         "gtin": values.get("gtin") or "", "title": values["title"], "brand": values.get("brand") or "",
         "raw_category": values.get("category") or "",
-        # The pipeline subtracts coupons from the base price, so the base is the current selling price.
-        "scraped_base_price": amount, "list_price": float(values["list_price"]),
-        "on_page_coupon": 0.0, "cart_discount": 0.0, "final_effective_price": amount, "unit_measure": "count",
-        "pack_size": values.get("pack_size") or 1, "stock_status": _STOCK.get(status, "UNKNOWN"),
-        "fulfillment_latency_days": int(days) if days is not None else 0, "pdp_url": values.get("url") or "",
+        **observation_record(price, promotion),
+        "list_price": float(values["list_price"]),
+        "scraped_base_price": float(values.get("sale_price") or values["list_price"]),
+        "unit_measure": "count", "stock_status": availability.state.value,
+        "fulfillment_latency_days": availability.delivery_days_max, "pdp_url": values.get("url") or "",
         "image_url": "", "specifications": {}, "customer_reviews_summary": "",
-        "is_honeypot": False, "is_phantom_stock": False, "currency": price.currency,
+        "is_honeypot": False, "is_phantom_stock": False,
         "observation_id": price.observation_id, "observed_at": price.observed_at.isoformat(),
         "source_id": price.provenance.source_id, "evidence_uri": price.provenance.evidence_uri,
     }
@@ -59,11 +56,12 @@ def sync_listings(state, source: CompetitorSource, listing_ids: Iterable[str]) -
             if item is None:
                 continue
             existing = catalog.get(listing_id)
-            if (item["currency"] or "").upper() != CATALOG_CURRENCY:
-                report.skipped_currency.append(listing_id)
-            elif existing and existing.get("competitor_id") != source.competitor_id:
+            if existing and existing.get("competitor_id") != source.competitor_id:
                 report.skipped_conflict.append(listing_id)
-            elif existing != item:
+                continue
+            if not quote_listing(item, fx=state.fx_rates()).comparable:
+                report.not_comparable.append(listing_id)
+            if existing != item:
                 report.updated += bool(existing)
                 report.added += not existing
                 catalog[listing_id] = item

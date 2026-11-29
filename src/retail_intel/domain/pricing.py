@@ -288,6 +288,15 @@ class FxRates(BaseModel):
     as_of: datetime
     source: str
 
+    @model_validator(mode="after")
+    def _positive(self) -> "FxRates":
+        self.base = self.base.strip().upper()
+        self.rates = {c.strip().upper(): r for c, r in self.rates.items()}
+        bad = sorted(c for c, r in self.rates.items() if not (r.is_finite() and r > 0))
+        if bad:
+            raise ValueError(f"FX rates must be positive numbers: {bad}")
+        return self
+
 
 def convert(amount: Decimal | float | str, from_currency: str, to_currency: str, fx: FxRates) -> Decimal:
     """Convert using a supplied rate table. A missing rate raises; no rate is ever assumed."""

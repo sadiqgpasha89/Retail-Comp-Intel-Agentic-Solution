@@ -42,7 +42,8 @@ def test_competitor_payload_normalization():
         brand="AuraWave",
         raw_category="Electronics > Audio",
         scraped_base_price=299.99,
-        final_effective_price=279.99,
+        on_page_coupon=20.0,
+        final_effective_price=1.0,  # a legacy input; the governed calculation ignores it
         pack_size=1,
         pdp_url="https://example.com/pdp",
     )

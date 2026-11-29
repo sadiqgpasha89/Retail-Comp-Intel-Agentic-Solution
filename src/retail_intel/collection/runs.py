@@ -60,6 +60,7 @@ class CollectionRun(BaseModel):
     listings_added: int = 0
     listings_updated: int = 0
     listings_skipped: List[str] = Field(default_factory=list)
+    listings_not_comparable: List[str] = Field(default_factory=list)
     error: Optional[str] = None
     history: List[str] = Field(default_factory=list)
 
@@ -295,7 +296,8 @@ class CollectionService:
             run.rows_quarantined += len(result.quarantined_rows)
             run.listings_added += report.added
             run.listings_updated += report.updated
-            run.listings_skipped = (run.listings_skipped + report.skipped_currency + report.skipped_conflict)[:200]
+            run.listings_skipped = (run.listings_skipped + report.skipped_conflict)[:200]
+            run.listings_not_comparable = (run.listings_not_comparable + report.not_comparable)[:200]
             run.watermark = page.watermark or run.watermark
             if page.next_cursor is None:
                 self._finish(run, RunStatus.SUCCEEDED, f"{run.pages} page(s)")
