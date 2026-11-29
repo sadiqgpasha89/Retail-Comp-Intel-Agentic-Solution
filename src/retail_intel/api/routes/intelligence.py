@@ -240,9 +240,7 @@ async def stream_reasoning(
         from retail_intel.data_engineering.dataset_generator import DatasetGenerator
         gen = DatasetGenerator()
         ds = gen.generate_large_scale_dataset(20000)
-        state.internal_raw_list = ds["internal_catalog"]
-        state.competitor_raw_list = ds["competitor_catalog"]
-        state.competitor_raw_dict = {c["competitor_sku"]: c for c in ds["competitor_catalog"]}
+        state.publish_catalog(ds["internal_catalog"], ds["competitor_catalog"])
         comp_data = state.competitor_raw_dict.get(target_sku, ds["competitor_catalog"][0])
 
     comp_rec = state.normalizer.normalize_competitor_payload(comp_data)

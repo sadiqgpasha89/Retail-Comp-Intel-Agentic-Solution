@@ -15,7 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Tuple, Type
+from typing import Any, Callable, List, MutableMapping, Optional, Tuple, Type
 
 from pydantic import BaseModel, Field
 
@@ -89,8 +89,9 @@ class ComplianceGate:
 
 
 class SourceRegistry:
-    def __init__(self) -> None:
-        self._sources: Dict[str, CompetitorSource] = {}
+    def __init__(self, sources: Optional[MutableMapping[str, CompetitorSource]] = None) -> None:
+        """`sources` is a shared database mapping in the application. The default is a private dict."""
+        self._sources = {} if sources is None else sources
 
     def upsert(self, s: CompetitorSource) -> CompetitorSource:
         self._sources[s.source_id] = s
@@ -119,6 +120,7 @@ class SourceRegistry:
     def revoke(self, source_id: str, at: Optional[datetime] = None) -> None:
         s = self._sources[source_id]
         s.policy.revoked_at = at or datetime.now(timezone.utc)
+        self._sources[source_id] = s
 
 
 class TokenBucket:

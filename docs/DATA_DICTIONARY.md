@@ -332,7 +332,7 @@ Authoritative for observations, evidence, recommendations and audit. SQLite phys
 
 Typical actions: `propose`, `review`, `approve`, `approval_denied`, `approval_blocked`, `reject`, `dry_run`, `write_refused`, `execute`, `measure`, `expire`, `import`, `import_refused`, `source_upsert`.
 
-### 7.5 `CompetitorSource` and `SourcePolicy` (in-memory)
+### 7.5 `CompetitorSource` and `SourcePolicy` (stored in the database)
 
 | Field | Notes |
 | :--- | :--- |

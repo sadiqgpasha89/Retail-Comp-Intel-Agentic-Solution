@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import threading
+from contextlib import nullcontext
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, ContextManager, Dict, List, Optional, Protocol
 import uuid
 
 from pydantic import BaseModel, Field
@@ -39,11 +40,15 @@ class AuditSink(Protocol):
     def append(self, event: AuditEvent) -> None: ...
     def all(self, entity_id: Optional[str] = None) -> List[AuditEvent]: ...
     def last_hash(self) -> str: ...
+    def transaction(self) -> ContextManager[None]: ...
 
 
 class InMemoryAuditSink:
     def __init__(self) -> None:
         self._events: List[AuditEvent] = []
+
+    def transaction(self) -> ContextManager[None]:
+        return nullcontext()
 
     def append(self, event: AuditEvent) -> None:
         self._events.append(event)
@@ -62,7 +67,8 @@ class AuditLog:
 
     def record(self, actor: str, action: str, entity_type: str, entity_id: str,
                details: Optional[Dict[str, Any]] = None, ts: Optional[datetime] = None) -> AuditEvent:
-        with self._lock:
+        # The transaction stops another process from linking to the same previous event.
+        with self.sink.transaction(), self._lock:
             prev = self.sink.last_hash()
             ev = AuditEvent(event_id=f"aud_{uuid.uuid4().hex}", ts=ts or datetime.now(timezone.utc), actor=actor,
                             action=action, entity_type=entity_type, entity_id=entity_id,

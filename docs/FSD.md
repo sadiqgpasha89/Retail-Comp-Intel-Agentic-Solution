@@ -31,7 +31,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 
 | ID | Requirement | BR | Status |
 |---|---|---|---|
-| FR-01 | Register/update a source with type, region, currency, priority, SLA and policy (`PUT /api/v1/sources/{id}`); list all or only compliance-passing sources (`GET /api/v1/sources?active_only=`) | 01, 02 | [built]; in-memory |
+| FR-01 | Register/update a source with type, region, currency, priority, SLA and policy (`PUT /api/v1/sources/{id}`); list all or only compliance-passing sources (`GET /api/v1/sources?active_only=`) | 01, 02 | [built]; stored in the database |
 | FR-02 | A source is usable only if `policy.permitted` is true with a non-empty `basis`, not revoked, and the action is in `allowed_actions`. Demo sources are exempt | 02 | [built] |
 | FR-03 | Never permit: bypass authentication/paywall, solve CAPTCHA, evade rate limits, place order, complete checkout, create account, make payment | 03 | [built] |
 | FR-04 | Import a CSV/JSON listing file for a registered source (`POST /api/v1/imports?source_id=&fmt=`). Required columns are validated; malformed rows are rejected with a reason and never repaired; rows with injection-like text are stored but quarantined; invalid GTIN checksums are flagged | 04, 05, 24 | [built] |
@@ -56,7 +56,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | FR-13 | Tier 1: valid GTIN match resolves with confidence 1.0; honeypot signatures are quarantined | 07 | [built] |
 | FR-14 | Tier 2: candidate retrieval and pair score; ≥0.92 auto-commit, 0.65–0.92 escalate, 0.40–0.65 human review, <0.40 no equivalent | 07 | [demo] heuristic scorer, universal thresholds |
 | FR-15 | Tier 3: agents (matcher, promo, strategy, reflection) investigate within a step budget, return a structured verdict with a reasoning summary | 07 | [demo] simulated LLM |
-| FR-16 | Tier 4: borderline, contradictory, low-score warning or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; in-memory, no reviewer identity |
+| FR-16 | Tier 4: borderline, contradictory, low-score warning or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; stored in the database, no reviewer identity |
 | FR-17 | Eight match classes exist as a typed model, with a hard-conflict guard that downgrades any attempted auto-match across a pack-size, model, capacity, generation or bundle difference | 08, 09 | [built] as a library; the live pipeline still returns legacy verdicts (B-09) |
 | FR-18 | A match decision records evidence, method/tier, feature scores, confidence, model version, timestamp and reviewer override history | 08 | [partial] model defined, not persisted |
 | FR-19 | Live accuracy on the golden set is measurable (`POST /api/v1/pipelines/run-eval`, `make eval`) using the real pipeline, with misses listed | 25 | [built]: 5/8 |

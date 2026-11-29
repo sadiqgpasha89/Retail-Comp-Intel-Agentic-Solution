@@ -38,61 +38,9 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
     int_raw = ds["internal_catalog"]
     comp_raw = ds["competitor_catalog"]
 
-    # Hot-reload state
-    state.tools.knowledge_graph.clear()
+    # Hot-reload state: store the catalog for all processes and rebuild indexes and the knowledge graph
     state.metrics_engine.reset()
-
-    state.internal_raw_list = int_raw
-    state.internal_records = [
-        state.normalizer.normalize_internal_product(item) for item in int_raw
-    ]
-    state.internal_dict = {r.sku: r for r in state.internal_records}
-    state.competitor_raw_list = comp_raw
-    state.competitor_raw_dict = {item["competitor_sku"]: item for item in comp_raw}
-
-    # Re-index Rule Engine and Feature Store
-    state.rule_engine.build_gtin_index(state.internal_records)
-    indexed_count = state.feature_store.index_internal_catalog(state.internal_records)
-
-    # Sync Knowledge Graph
-    for int_item in int_raw:
-        state.tools.knowledge_graph.add_node(
-            int_item["sku"],
-            "Internal_SKU",
-            {
-                "title": int_item["title"],
-                "msrp": int_item["current_price"],
-                "brand": int_item["brand"],
-                "category": int_item.get("canonical_category", "General"),
-            },
-        )
-        oem_id = int_item.get("specifications", {}).get("oem_factory_id")
-        if oem_id:
-            state.tools.knowledge_graph.add_node(
-                oem_id,
-                "OEM_Factory",
-                {
-                    "name": int_item["specifications"].get("oem_factory_name", oem_id),
-                    "region": int_item["specifications"].get("oem_region", "Global"),
-                },
-            )
-            state.tools.knowledge_graph.add_edge(int_item["sku"], oem_id, "MANUFACTURED_BY", {})
-
-    for comp_item in comp_raw:
-        state.tools.knowledge_graph.add_node(
-            comp_item["competitor_sku"],
-            "Competitor_SKU",
-            {
-                "title": comp_item["title"],
-                "effective_price": comp_item["final_effective_price"],
-                "competitor": comp_item["competitor_name"],
-            },
-        )
-        oem_id = comp_item.get("specifications", {}).get("oem_factory_id")
-        if oem_id:
-            state.tools.knowledge_graph.add_edge(
-                comp_item["competitor_sku"], oem_id, "MANUFACTURED_BY", {}
-            )
+    indexed_count = state.publish_catalog(int_raw, comp_raw, build_graph=True)
 
     rec_summary = recommendation_engine.generate_recommendations(int_raw, comp_raw)
 
@@ -123,19 +71,8 @@ async def load_real_world_dataset(req: LoadRealWorldRequest, request: Request):
         int_raw = ds["internal_catalog"]
         comp_raw = ds["competitor_catalog"]
 
-    state.tools.knowledge_graph.clear()
     state.metrics_engine.reset()
-
-    state.internal_raw_list = int_raw
-    state.internal_records = [
-        state.normalizer.normalize_internal_product(item) for item in int_raw
-    ]
-    state.internal_dict = {r.sku: r for r in state.internal_records}
-    state.competitor_raw_list = comp_raw
-    state.competitor_raw_dict = {item["competitor_sku"]: item for item in comp_raw}
-
-    state.rule_engine.build_gtin_index(state.internal_records)
-    indexed_count = state.feature_store.index_internal_catalog(state.internal_records)
+    indexed_count = state.publish_catalog(int_raw, comp_raw)
 
     return {
         "status": "LOADED",
@@ -198,59 +135,10 @@ async def run_full_pipeline_lifecycle(request: Request):
     generator = DatasetGenerator(random_seed=int(time.time()))
     ds = generator.generate_large_scale_dataset(total_datapoints=20000)
 
-    state.tools.knowledge_graph.clear()
     state.metrics_engine.reset()
 
-    state.internal_raw_list = ds["internal_catalog"]
-    state.internal_records = [
-        state.normalizer.normalize_internal_product(item) for item in ds["internal_catalog"]
-    ]
-    state.internal_dict = {r.sku: r for r in state.internal_records}
-    state.competitor_raw_list = ds["competitor_catalog"]
-    state.competitor_raw_dict = {item["competitor_sku"]: item for item in ds["competitor_catalog"]}
-
-    # Stage 3: Entity resolution index & Vector store update
-    state.rule_engine.build_gtin_index(state.internal_records)
-    indexed_count = state.feature_store.index_internal_catalog(state.internal_records)
-
-    # Sync Knowledge Graph
-    for int_item in ds["internal_catalog"]:
-        state.tools.knowledge_graph.add_node(
-            int_item["sku"],
-            "Internal_SKU",
-            {
-                "title": int_item["title"],
-                "msrp": int_item["current_price"],
-                "brand": int_item["brand"],
-            },
-        )
-        oem_id = int_item.get("specifications", {}).get("oem_factory_id")
-        if oem_id:
-            state.tools.knowledge_graph.add_node(
-                oem_id,
-                "OEM_Factory",
-                {
-                    "name": int_item["specifications"].get("oem_factory_name", oem_id),
-                    "region": int_item["specifications"].get("oem_region", "Global"),
-                },
-            )
-            state.tools.knowledge_graph.add_edge(int_item["sku"], oem_id, "MANUFACTURED_BY", {})
-
-    for comp_item in ds["competitor_catalog"]:
-        state.tools.knowledge_graph.add_node(
-            comp_item["competitor_sku"],
-            "Competitor_SKU",
-            {
-                "title": comp_item["title"],
-                "effective_price": comp_item["final_effective_price"],
-                "competitor": comp_item["competitor_name"],
-            },
-        )
-        oem_id = comp_item.get("specifications", {}).get("oem_factory_id")
-        if oem_id:
-            state.tools.knowledge_graph.add_edge(
-                comp_item["competitor_sku"], oem_id, "MANUFACTURED_BY", {}
-            )
+    # Stage 3: Entity resolution index, vector store update and knowledge graph sync
+    indexed_count = state.publish_catalog(ds["internal_catalog"], ds["competitor_catalog"], build_graph=True)
 
     # Stage 4, 5 & 6: Strategic Recommendations Synthesis
     rec_summary = recommendation_engine.generate_recommendations(

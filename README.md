@@ -73,7 +73,7 @@ More diagrams (components, data workflow, agent sequence, class and ER models, c
 git clone https://github.com/sadiqgpasha89/Retail-Comp-Intel-Agentic-Solution.git
 cd Retail-Comp-Intel-Agentic-Solution
 make install            # venv + editable install with dev extras
-AUTH_MODE=demo make run # http://localhost:8000, no login, this computer only
+AUTH_MODE=demo make run # http://localhost:8000, no login, this computer only; records in data/runtime.sqlite3
 ```
 
 Without `AUTH_MODE=demo` the server needs `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL`, and refuses to start without them (see [Authentication](docs/TSD.md#9-security-considerations)). Docker (`make docker-build && make docker-up`) needs these three values.
@@ -150,7 +150,7 @@ docker/  configs/  scripts/  tests/  docs/  diagrams/
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OBSERVATION_DB_PATH` | `:memory:` | Set a file path to persist observations, recommendations and audit |
+| `OBSERVATION_DB_PATH` | `:memory:` | Database file for durable records shared by workers (TSD section 3.1). Required in production |
 | `WRITES_ENABLED` | `false` | Downstream writes; also needs an integration (none ships) |
 | `MIN_GROSS_MARGIN_PCT` / `MAX_PRICE_CHANGE_PCT` | 10 / 30 | Approval policy limits |
 | `EXECUTION_MODE` | `open_stack` | `gcp` selects cloud provider code that is not exercised by tests |
