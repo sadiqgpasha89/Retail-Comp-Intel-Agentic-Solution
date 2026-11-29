@@ -1,5 +1,5 @@
 .PHONY: help install install-gcp install-ann dev run test test-unit test-integration test-edge test-domain \
-        test-perf test-coverage lint format seed-graph eval diagrams docker-build docker-up docker-down \
+        test-perf test-load test-coverage ci lock lock-upgrade lint format seed-graph eval diagrams docker-build docker-up docker-down \
         docker-logs clean
 
 PYTHON := .venv/bin/python
@@ -13,16 +13,21 @@ help: ## Show available make targets
 
 # ─── Installation ────────────────────────────────────────────────────────────
 
-install: ## Install all Python dependencies (open_stack mode)
+install: ## Create .venv with the locked development profile (Python 3.10 to 3.13)
 	python3 -m venv .venv
-	$(PIP) install --upgrade pip
-	$(PIP) install -e ".[dev]"
+	$(PIP) install --require-hashes -r requirements/dev.lock
 
-install-gcp: ## Install with GCP cloud extras
-	$(PIP) install -e ".[dev,gcp]"
+install-gcp: ## Add the locked GCP cloud extras
+	$(PIP) install --require-hashes -r requirements/gcp.lock
 
-install-ann: ## Install with HNSW/hnswlib ANN extra
-	$(PIP) install -e ".[ann]"
+install-ann: ## Add the locked HNSW/hnswlib extra (needs a C++ compiler)
+	$(PIP) install --require-hashes -r requirements/ann.lock
+
+lock: ## Update the lock files after a change to pyproject.toml; pins stay
+	UV="$(PYTHON) -m uv" scripts/lock.sh
+
+lock-upgrade: ## Move every pin to the newest allowed version
+	UV="$(PYTHON) -m uv" scripts/lock.sh --upgrade
 
 # ─── Development ─────────────────────────────────────────────────────────────
 
@@ -41,35 +46,43 @@ worker: ## Run the collection worker against the same database as `make run`
 
 # ─── Testing ─────────────────────────────────────────────────────────────────
 
-test: ## Run full test suite
+ci: ## Run the pull request gate exactly as CI does
+	PYTHON=$(PYTHON) scripts/ci.sh
+
+test: ## Run every test suite
 	$(PYTEST) tests/ -v --tb=short
 
 test-unit: ## Run unit tests only
-	$(PYTEST) tests/unit/ -v -m unit --tb=short
+	$(PYTEST) tests/unit/ -v --tb=short
 
 test-integration: ## Run integration tests only
-	$(PYTEST) tests/integration/ -v -m integration --tb=short
+	$(PYTEST) tests/integration/ -v --tb=short
 
 test-edge: ## Run edge-case matrix tests
-	$(PYTEST) tests/edge_case/ -v -m edge_case --tb=short
+	$(PYTEST) tests/edge_case/ -v --tb=short
 
 test-domain: ## Run the dependency-light domain-layer tests (pricing, matching, observations, policy)
 	$(PYTEST) tests/unit/domain/ -v --tb=short
 
 test-coverage: ## Run tests with coverage report
-	$(PYTEST) tests/ -v --cov=retail_intel --cov-report=term-missing \
+	$(PYTEST) tests/ -v --cov --cov-report=term-missing \
 		--cov-report=html:htmlcov --tb=short
 
-test-perf: ## Run performance benchmark tests
-	$(PYTEST) tests/ -v -m performance --tb=short
+test-perf: ## Run performance smoke benchmarks (writes reports/benchmarks.json)
+	$(PYTEST) tests/performance/ -v --tb=short
+
+test-load: ## Run the heavier load test against a real server process
+	RUN_LOAD=1 $(PYTEST) tests/load/ -v -s
 
 # ─── Code Quality ────────────────────────────────────────────────────────────
 
-lint: ## Lint with ruff (if installed)
-	$(PYTHON) -m ruff check src/ tests/ || echo "Install ruff: pip install ruff"
+lint: ## Check lint rules and formatting
+	$(PYTHON) -m ruff check src/ tests/ scripts/
+	$(PYTHON) -m ruff format --check src/ tests/ scripts/
 
-format: ## Format code with black (if installed)
-	$(PYTHON) -m black src/ tests/ || echo "Install black: pip install black"
+format: ## Format code and sort imports
+	$(PYTHON) -m ruff check --fix src/ tests/ scripts/
+	$(PYTHON) -m ruff format src/ tests/ scripts/
 
 # ─── Operational Scripts ─────────────────────────────────────────────────────
 

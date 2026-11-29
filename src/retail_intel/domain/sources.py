@@ -20,7 +20,6 @@ from typing import Any, Callable, List, MutableMapping, Optional, Tuple, Type
 from pydantic import BaseModel, Field
 
 from retail_intel.domain.availability import classify_availability
-from retail_intel.domain.pricing import TaxTreatment
 from retail_intel.domain.observations import (
     CollectionMethod,
     Observation,
@@ -30,6 +29,7 @@ from retail_intel.domain.observations import (
     price_values,
     sha256_hex,
 )
+from retail_intel.domain.pricing import TaxTreatment
 from retail_intel.domain.safety import should_quarantine
 
 

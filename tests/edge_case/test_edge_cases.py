@@ -1,9 +1,10 @@
 """Edge Case Matrix Tests: Section 10 Operational Edge Cases and Resilience Strategies."""
 
 import pytest
+
+from retail_intel.agents.supervisor import SupervisorAgent
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizationPipeline
 from retail_intel.datascience.tier1_rules.deterministic_engine import DeterministicRuleEngine
-from retail_intel.agents.supervisor import SupervisorAgent
 
 
 @pytest.mark.edge_case

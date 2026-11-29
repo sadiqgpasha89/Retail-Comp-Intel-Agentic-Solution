@@ -13,11 +13,12 @@ from retail_intel.domain.recommendations import (
     PolicyBlocked,
     PolicyConfig,
     PolicyEngine,
-    RecStatus,
-    RecType,
     Recommendation,
     RecommendationWorkflow,
+    RecStatus,
+    RecType,
     SkuContext,
+    WorkflowError,
     WritesDisabled,
     estimate_margin_impact,
 )
@@ -106,7 +107,9 @@ def test_policy_floor_and_change_bounds(price, code):
 
 
 def test_policy_map_cogs_unknown_stock_currency():
-    codes = lambda r, c: {x.code for x in PolicyEngine().check(r, c)}
+    def codes(r, c):
+        return {x.code for x in PolicyEngine().check(r, c)}
+
     assert "MAP_VIOLATION" in codes(rec("90"), ctx(map_price=D("95")))
     assert "COGS_UNKNOWN" in codes(rec("95"), ctx(cogs=None))
     assert "NO_STOCK_FOR_PROMOTION" in codes(rec(rec_type=RecType.EVALUATE_PROMOTION), ctx(inventory_units=0))
@@ -160,7 +163,7 @@ def test_cannot_execute_unapproved_and_rejection_needs_reason():
     wf.propose(rec())
     with pytest.raises(InvalidTransition):
         wf.execute("R1", "pat", "k")
-    with pytest.raises(Exception):
+    with pytest.raises(WorkflowError):
         wf.reject("R1", "pat", "pricing_manager", "")
     wf.reject("R1", "pat", "pricing_manager", "competitor price is promo-only")
     with pytest.raises(InvalidTransition):

@@ -5,9 +5,9 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ValidationError
 
-from retail_intel.core.logging import get_logger
 from retail_intel.agents.graph.knowledge_graph import RetailKnowledgeGraph
 from retail_intel.agents.tools.schemas import AGENT_TOOLS, TOOL_SCHEMAS
+from retail_intel.core.logging import get_logger
 from retail_intel.domain.availability import AvailabilityState, classify_availability
 from retail_intel.domain.listing_price import PURCHASABLE, is_unfulfillable_offer
 

@@ -1,72 +1,22 @@
 """Records in a database file are shared by server processes and survive a restart."""
 
 import os
-import socket
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import httpx
 import pytest
 
 from retail_intel.api.main import check_storage_settings
 from retail_intel.core.config import settings
 from retail_intel.domain.sources import CompetitorSource, SourcePolicy, SourceType
 from retail_intel.domain.store import SCHEMA_VERSION, ObservationStore
+from tests.support import Server
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[2]
-
-
-class Server:
-    """A real server process in demo mode."""
-
-    def __init__(self, database):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        env = dict(
-            os.environ,
-            AUTH_MODE="demo",
-            APP_ENV="development",
-            TENANT_ID="demo",
-            ADDITIONAL_TENANT_IDS="",
-            OBSERVATION_DB_PATH=str(database),
-            LOCAL_STORAGE_DIR=str(database.parent / "payloads"),
-            PYTHONPATH=str(ROOT / "src"),
-        )
-        self.process = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "retail_intel.api.main:app", "--port", str(port)],
-            cwd=ROOT,
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        self.http = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60, trust_env=False)
-        deadline = time.time() + 60
-        while time.time() < deadline and self.process.poll() is None:
-            try:
-                self.http.get("/health").raise_for_status()
-                return
-            except httpx.TransportError:
-                time.sleep(0.2)
-        self.stop()
-        raise AssertionError("The server did not start")
-
-    def get(self, path):
-        res = self.http.get("/api/v1" + path)
-        assert res.status_code == 200, (path, res.text)
-        return res.json()
-
-    def post(self, path, **kwargs):
-        return self.http.post("/api/v1" + path, **kwargs)
-
-    def stop(self, kill=False):
-        self.process.kill() if kill else self.process.terminate()
-        self.process.wait(timeout=30)
-        self.http.close()
 
 
 @pytest.fixture
@@ -164,7 +114,8 @@ def test_concurrent_writes_from_two_processes_stay_consistent(start):
         with ThreadPoolExecutor(max_workers=2) as pool:
             codes = sorted(
                 pool.map(
-                    lambda s: s.post(f"/recommendations/{action['workflow_id']}/review", json={}).status_code, servers
+                    lambda s, rid=action["workflow_id"]: s.post(f"/recommendations/{rid}/review", json={}).status_code,
+                    servers,
                 )
             )
         assert codes == [200, 409]

@@ -19,7 +19,7 @@ from retail_intel.collection.partner_feed import FeedError, PartnerFeedAdapter, 
 from retail_intel.collection.runs import CollectionError, CollectionService, RunStatus
 from retail_intel.core.config import settings
 from retail_intel.data_engineering.dataset_generator import generate_gtin14
-from retail_intel.domain.sources import ComplianceError, CompetitorSource, FeedConfig, SourcePolicy, SourceType
+from retail_intel.domain.sources import CompetitorSource, ComplianceError, FeedConfig, SourcePolicy, SourceType
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[2]
@@ -371,7 +371,9 @@ def test_scheduler_queues_each_due_time_once(setup):
     ],
 )
 def test_cron(expression, after, now, due):
-    parse = lambda text: datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+    def parse(text):
+        return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+
     assert is_due(expression, parse(after), parse(now)) is due
 
 

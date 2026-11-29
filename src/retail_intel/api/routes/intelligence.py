@@ -9,16 +9,16 @@ from typing import Any, Dict, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from retail_intel.core.logging import get_logger
-from retail_intel.api.auth import can_analyze, can_read
-from retail_intel.api.dependencies import get_app_state
-from retail_intel.api.schemas import IntelligenceRequest
-from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
-from retail_intel.datascience.tier1_rules.deterministic_engine import RuleResolution
-from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
 from retail_intel.agents.boundary import content_flags
 from retail_intel.agents.llm_arbiter import LLMInvocation
 from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
+from retail_intel.api.auth import can_analyze, can_read
+from retail_intel.api.dependencies import get_app_state
+from retail_intel.api.schemas import IntelligenceRequest
+from retail_intel.core.logging import get_logger
+from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
+from retail_intel.datascience.tier1_rules.deterministic_engine import RuleResolution
+from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
 from retail_intel.domain.listing_price import QuoteRequest
 from retail_intel.domain.listing_signals import ListingSignals
 from retail_intel.domain.match_classes import (

@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter, Depends, Request
 
-from retail_intel.core.logging import get_logger
 from retail_intel.api.auth import can_read
 from retail_intel.api.dependencies import get_app_state
+from retail_intel.core.logging import get_logger
 from retail_intel.metrics.engine import Comprehensive5PlaneMetrics
 
 logger = get_logger("api.routes.metrics")

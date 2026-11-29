@@ -292,7 +292,7 @@ def test_each_tenant_gets_its_own_database_file(monkeypatch):
 def test_unsafe_tenant_ids_are_refused(monkeypatch, tenant):
     monkeypatch.setattr(settings, "additional_tenant_ids", tenant)
     with pytest.raises(ValueError):
-        settings.tenant_ids
+        _ = settings.tenant_ids
 
 
 def test_payload_text_cannot_leave_the_tenant_storage_folder():

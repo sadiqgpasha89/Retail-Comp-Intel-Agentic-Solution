@@ -8,25 +8,25 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from retail_intel.core.config import settings
-from retail_intel.core.logging import get_logger
 from retail_intel.api.auth import Principal, can_analyze, can_approve, can_read
 from retail_intel.api.dependencies import get_app_state
-from retail_intel.datascience.recommendation_engine import (
-    recommendation_engine,
-    RecommendationsSummary,
-    MerchandisingAction,
-)
+from retail_intel.core.config import settings
+from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
+from retail_intel.datascience.recommendation_engine import (
+    MerchandisingAction,
+    RecommendationsSummary,
+    recommendation_engine,
+)
 from retail_intel.domain.economics import configured_floor, map_price, unit_cost
 from retail_intel.domain.listing_price import listing_availability
 from retail_intel.domain.recommendations import (
     InvalidTransition,
     NotAuthorized,
     PolicyBlocked,
+    Recommendation,
     RecStatus,
     RecType,
-    Recommendation,
     SkuContext,
     WorkflowError,
     WritesDisabled,

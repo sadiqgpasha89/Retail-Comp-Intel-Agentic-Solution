@@ -168,9 +168,9 @@ class AssortmentGap(BaseModel):
 def assortment_gaps(competitor_listings: List[CatalogListing], matched_listing_ids: Set[str]) -> List[AssortmentGap]:
     """Competitor listings with no match to our catalogue, grouped by category and brand (candidate range gaps)."""
     groups: Dict[tuple, List[str]] = {}
-    for l in competitor_listings:
-        if l.listing_id not in matched_listing_ids:
-            groups.setdefault((l.category, l.brand), []).append(l.listing_id)
+    for listing in competitor_listings:
+        if listing.listing_id not in matched_listing_ids:
+            groups.setdefault((listing.category, listing.brand), []).append(listing.listing_id)
     gaps = [
         AssortmentGap(category=c, brand=b, unmatched_listing_count=len(ids), example_listing_ids=sorted(ids)[:5])
         for (c, b), ids in groups.items()

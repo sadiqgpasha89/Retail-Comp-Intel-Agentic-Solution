@@ -1,8 +1,9 @@
 """Unit tests for Tier 1 Deterministic Rule Engine."""
 
 import pytest
-from retail_intel.datascience.tier1_rules.deterministic_engine import DeterministicRuleEngine
+
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
+from retail_intel.datascience.tier1_rules.deterministic_engine import DeterministicRuleEngine
 
 
 @pytest.fixture

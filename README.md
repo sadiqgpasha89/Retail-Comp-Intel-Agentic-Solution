@@ -36,9 +36,8 @@ AURORA resolves which competitor products correspond to a retailer's own product
 
 | Check | Result |
 |---|---|
-| Unit tests (`tests/unit`, including 71 domain tests and 8 route-handler tests) | **101 passed** |
+| Test suites, Python 3.10 to 3.13 (`scripts/ci.sh`) | **619 passed**, 2 skipped (one needs a live model key). Line and branch coverage 92% |
 | Golden benchmark, live pipeline, 8 synthetic cases, compared by match class | **5 / 8 (62.5%)**. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `PRIVATE_LABEL_EQUIVALENT`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (sent to review). The scorer is a heuristic and is not calibrated |
-| HTTP integration, edge-case and performance suites | Updated but **not executed in the build environment** (no network, no real FastAPI install). Run `make test` with dependencies installed |
 
 An earlier version of this repository reported 100% benchmark accuracy by scoring scripted answers, and displayed hard-coded latency and quality figures as live telemetry. Both were removed; metrics now report only what is measured.
 
@@ -72,7 +71,7 @@ More diagrams (components, data workflow, agent sequence, class and ER models, c
 ```bash
 git clone https://github.com/sadiqgpasha89/Retail-Comp-Intel-Agentic-Solution.git
 cd Retail-Comp-Intel-Agentic-Solution
-make install            # venv + editable install with dev extras
+make install            # .venv with the locked development profile
 AUTH_MODE=demo make run # http://localhost:8000, no login, this computer only; records in data/runtime.sqlite3
 ```
 
@@ -98,11 +97,28 @@ With an identity provider, add `-H "Authorization: Bearer $TOKEN"` to each call.
 ### Tests and evaluation
 
 ```bash
-make test               # everything (needs real dependencies)
-make test-domain        # governed-layer tests, only pydantic required
+make install            # once: .venv with requirements/dev.lock
+make ci                 # the pull request gate, exactly as CI runs it
+make test               # every test suite
+make test-domain        # governed-layer tests
 make test-unit | make test-integration | make test-edge | make test-perf
+make test-load          # heavier load test, not part of the gate
 make eval               # scores the live pipeline on the golden set and lists misses
 ```
+
+**Supported versions:** Python 3.10, 3.11, 3.12 and 3.13. Dependency versions are pinned with hashes in `requirements/`:
+
+| Lock file | Install profile |
+|---|---|
+| `runtime.lock` | The application (the container image uses it) |
+| `dev.lock` | Application, tests, lint and lock tools |
+| `gcp.lock` | Application and Google Cloud libraries |
+| `ann.lock` | Application and `hnswlib` (needs a C++ compiler) |
+| `all.lock` | The shared resolution that keeps the four profiles on the same versions |
+
+The gate (`scripts/ci.sh`) checks that the locks match `pyproject.toml`, runs lint and format checks, the unit, HTTP integration, edge-case and performance suites, and the coverage minimums (matching 90%, governance 90%, security 95%, policy 90%, total 88%, lines and branches). Results go to `reports/`, which CI publishes for each Python version.
+
+**Updating dependencies:** edit `pyproject.toml` (and `requirements.txt`, which mirrors the runtime list), run `make lock`, and open a pull request. To move to newer versions, run `make lock-upgrade` in a pull request of its own, at least monthly and for each security advisory that affects a pin. CI must pass on every version before the merge. GitHub Actions are pinned to commits; Dependabot proposes their updates.
 
 ---
 

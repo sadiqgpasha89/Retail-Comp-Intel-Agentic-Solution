@@ -4,14 +4,14 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from retail_intel.agents.boundary import prepare
+from retail_intel.agents.llm_arbiter import LLMInvocation, MatcherArbiter
+from retail_intel.agents.reflection import ReflectionEngine, ReflectionVerdict
+from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
 from retail_intel.core.logging import get_logger
 from retail_intel.core.providers import BaseLLMProvider, get_llm_provider
-from retail_intel.agents.llm_arbiter import LLMInvocation, MatcherArbiter
-from retail_intel.domain.safety import clean_text
-from retail_intel.agents.boundary import prepare
-from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
-from retail_intel.agents.reflection import ReflectionEngine, ReflectionVerdict
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
+from retail_intel.domain.safety import clean_text
 
 logger = get_logger("agents.matcher")
 

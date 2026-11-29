@@ -47,7 +47,7 @@ def test_general_basis_excludes_member_price_and_shows_why():
     assert e.comparable_price == D("90.00")
     assert e.unapplied_offer_ids == ["m1"]
     assert "REQUIRES_CODE_OR_CLIP" in e.flags and "CONDITIONAL_PRICE" not in e.flags
-    reasons = [l.reason for l in e.lines if l.offer_id == "m1"]
+    reasons = [line.reason for line in e.lines if line.offer_id == "m1"]
     assert reasons and "MEMBERSHIP" in reasons[0]
 
 

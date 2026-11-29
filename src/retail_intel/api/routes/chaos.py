@@ -1,12 +1,13 @@
 """Chaos injection and synthetic attack simulation router for testing system resilience."""
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, Request
 
-from retail_intel.core.logging import get_logger
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+
 from retail_intel.api.auth import can_administer, can_read
 from retail_intel.api.dependencies import get_app_state
+from retail_intel.core.logging import get_logger
 
 logger = get_logger("api.routes.chaos")
 router = APIRouter(prefix="/api/v1/chaos", tags=["chaos"])

@@ -21,7 +21,7 @@
 | Optional | `hnswlib` (ANN), Google Cloud client libraries (`gcp` extra) | Not required to run |
 | Packaging | setuptools, `src/` layout, package `retail_intel` | Version 1.2.0 |
 
-Dependencies are lower-bounded, not pinned or locked (B-15).
+Supported: Python 3.10 to 3.13. `pyproject.toml` states the allowed ranges; `requirements/*.lock` pin the installed versions with hashes (README, Tests and evaluation).
 
 ## 2. Repository layout
 
@@ -221,9 +221,10 @@ All settings come from environment variables or `.env` (see `.env.example`).
 ## 8. Build, run, test
 
 ```bash
-make install          # venv + editable install with dev extras
+make install          # .venv with the locked development profile
 AUTH_MODE=demo make run   # http://localhost:8000, this computer only
-make test             # full suite (needs real dependencies)
+make ci               # the pull request gate
+make test             # every test suite
 make test-domain      # governed-layer tests (pydantic only)
 make eval             # live golden-benchmark run, lists misses
 make diagrams         # re-render diagrams/src/*.mmd (needs mmdc)
@@ -234,13 +235,13 @@ make docker-build && make docker-up
 
 | Suite | Scope | Where verified |
 |---|---|---|
-| `tests/unit/domain` | Pricing, units, matching guard, availability, signals, store, audit, policy, workflow, sources, safety | Run (71 tests) |
-| `tests/unit/test_governed_api_handlers.py` | Route handlers called directly: role checks, policy blocks, dry-run, import, evidence | Run (8 tests) |
-| `tests/unit` (legacy) | Normalisation, rules, drift, feature store, HITL, metrics | Run (22 tests) |
-| `tests/integration` | HTTP through `TestClient` incl. lifecycle | **Not run in the build sandbox**; run with real dependencies |
-| `tests/edge_case`, `tests/performance` | Edge matrix, latency bounds on demo data | Not run in the build sandbox |
+| `tests/unit/domain` | Pricing, units, matching guard, availability, signals, store, audit, policy, workflow, sources, safety | CI |
+| `tests/unit/test_governed_api_handlers.py` | Route handlers called directly: role checks, policy blocks, dry-run, import, evidence | CI |
+| `tests/unit` (other) | Normalisation, rules, routing, drift, feature store, HITL, metrics | CI |
+| `tests/integration` | HTTP through `TestClient` and a real server process: status codes, auth guards, streaming, lifecycle, persistence | CI |
+| `tests/edge_case`, `tests/performance` | Edge matrix; generous latency and throughput bounds on demo data | CI; benchmark numbers published |
 
-Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` and `structlog`. Async tests carry `@pytest.mark.asyncio`.
+All suites need the packages of `requirements/dev.lock`. `make ci` runs the pull request gate; `.github/workflows/ci.yml` runs it on Python 3.10 to 3.13, checks each install profile and builds the container image. `tests/load` runs only with `RUN_LOAD=1`.
 
 ## 9. Security considerations
 
@@ -291,4 +292,4 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 ## 12. Known limitations
 
-See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no proven live source, alerts or reports; deployment unvalidated; integration tests unexecuted here.
+See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no proven live source, alerts or reports; deployment unvalidated.

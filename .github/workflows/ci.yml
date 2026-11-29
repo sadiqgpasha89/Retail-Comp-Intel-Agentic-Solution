@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      load:
+        description: Also run the load test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements/dev.lock
+      - name: Install the locked development profile
+        run: python -m pip install --require-hashes -r requirements/dev.lock
+      - name: Run the gate
+        run: scripts/ci.sh
+      - name: Publish test results, coverage and benchmarks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-python-${{ matrix.python }}
+          path: |
+            reports/
+            !reports/.coverage*
+          if-no-files-found: warn
+
+  profiles:
+    name: Install profile (${{ matrix.profile }}, Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [runtime, gcp, ann]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the locked runtime profile
+        run: python -m pip install --require-hashes -r requirements/runtime.lock
+      - name: Add the extra profile
+        if: matrix.profile != 'runtime'
+        run: python -m pip install --require-hashes -r requirements/${{ matrix.profile }}.lock
+      - name: Check dependency consistency
+        run: python -m pip check
+      - name: Import what the profile adds
+        env:
+          PYTHONPATH: src
+        run: |
+          python -c "import retail_intel.api.main"
+          case "${{ matrix.profile }}" in
+            gcp) python -c "from google.cloud import bigquery, pubsub_v1, storage" ;;
+            ann) python -c "import hnswlib" ;;
+          esac
+
+  docker:
+    name: Container image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -f docker/Dockerfile -t retail-intel-api:ci .
+      - name: Start it and wait for health
+        run: |
+          docker run -d --name api -p 127.0.0.1:8000:8000 \
+            -e OIDC_ISSUER=https://idp.invalid/ -e OIDC_AUDIENCE=retail-intel \
+            -e OIDC_JWKS_URL=https://idp.invalid/jwks.json retail-intel-api:ci
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
+  load:
+    name: Load test (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r requirements/dev.lock
+      - run: python -m pytest tests/load -s
+        env:
+          RUN_LOAD: "1"
