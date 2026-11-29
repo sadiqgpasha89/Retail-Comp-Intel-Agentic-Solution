@@ -1,11 +1,20 @@
 """Acceptance scenarios 3 and 4: deterministic exact match with explanation; look-alikes routed to review."""
+
 from decimal import Decimal
 
 import pytest
 
-from retail_intel.domain.match_classes import (LEGACY_VERDICT_TO_CLASS, MatchClass, MatchDecision, MatchTier, ProductFacts,
-                                               detect_hard_conflicts, extract_title_facts, guard_auto_match,
-                                               resolve_by_identifier)
+from retail_intel.domain.match_classes import (
+    LEGACY_VERDICT_TO_CLASS,
+    MatchClass,
+    MatchDecision,
+    MatchTier,
+    ProductFacts,
+    detect_hard_conflicts,
+    extract_title_facts,
+    guard_auto_match,
+    resolve_by_identifier,
+)
 from retail_intel.domain.units import UnitError, per_unit_price, same_quantity, to_base
 
 pytestmark = pytest.mark.unit
@@ -22,8 +31,10 @@ def test_exact_gtin_match_is_deterministic_and_explained():
     assert "GTIN" in r.reason and not r.conflicts
 
 
-@pytest.mark.parametrize("field,theirs", [
-    ("pack_size", 3), ("model", "X2"), ("capacity", "256GB"), ("generation", "2026"), ("is_bundle", True)])
+@pytest.mark.parametrize(
+    "field,theirs",
+    [("pack_size", 3), ("model", "X2"), ("capacity", "256GB"), ("generation", "2026"), ("is_bundle", True)],
+)
 def test_same_gtin_but_conflicting_variant_goes_to_review(field, theirs):
     base = {"model": "X1", "capacity": "128GB", "generation": "2024", "is_bundle": False}
     ours = facts(**base)
@@ -39,8 +50,15 @@ def test_invalid_gtin_is_not_used_as_identifier():
 
 
 def test_size_conflict_uses_unit_conversion():
-    assert detect_hard_conflicts(facts(size_value=Decimal("12"), size_unit="oz"), facts(size_value=Decimal("340"), size_unit="g")) == []
-    conflicts = detect_hard_conflicts(facts(size_value=Decimal("12"), size_unit="oz"), facts(size_value=Decimal("24"), size_unit="oz"))
+    assert (
+        detect_hard_conflicts(
+            facts(size_value=Decimal("12"), size_unit="oz"), facts(size_value=Decimal("340"), size_unit="g")
+        )
+        == []
+    )
+    conflicts = detect_hard_conflicts(
+        facts(size_value=Decimal("12"), size_unit="oz"), facts(size_value=Decimal("24"), size_unit="oz")
+    )
     assert [c.field for c in conflicts] == ["size"]
 
 
@@ -57,8 +75,14 @@ def test_title_facts_are_claims_extracted_not_trusted():
 
 
 def test_override_history_and_effective_class():
-    d = MatchDecision(decision_id="d1", competitor_listing_id="C1", internal_sku="S1", match_class=MatchClass.NEEDS_REVIEW,
-                      tier=MatchTier.AGENTIC, confidence=0.7)
+    d = MatchDecision(
+        decision_id="d1",
+        competitor_listing_id="C1",
+        internal_sku="S1",
+        match_class=MatchClass.NEEDS_REVIEW,
+        tier=MatchTier.AGENTIC,
+        confidence=0.7,
+    )
     assert not d.price_comparable
     d.apply_override("rita", MatchClass.EQUIVALENT_VARIANT, "same product, new colour")
     assert d.effective_class == MatchClass.EQUIVALENT_VARIANT and d.price_comparable
@@ -85,6 +109,7 @@ def test_units():
 
 def test_private_label_with_different_pack_still_needs_review():
     from retail_intel.domain.match_classes import HardConflict, MatchClass, guard_auto_match
+
     brand = HardConflict(field="brand", ours="A", theirs="Store", reason="x")
     pack = HardConflict(field="pack_size", ours="1", theirs="3", reason="x")
     assert guard_auto_match(MatchClass.PRIVATE_LABEL_EQUIVALENT, [brand]) == MatchClass.PRIVATE_LABEL_EQUIVALENT

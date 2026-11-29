@@ -14,6 +14,7 @@ logger = get_logger("data_engineering.stream")
 
 class StreamMessage(BaseModel):
     """Event envelope for streaming ingestion and action egress."""
+
     message_id: str
     topic: str
     payload: Dict[str, Any]
@@ -64,9 +65,7 @@ class StreamBroker:
         published_id = await self.provider.publish(topic, msg.model_dump())
         return published_id
 
-    async def process_with_retry(
-        self, message: StreamMessage, handler: Callable[[Dict[str, Any]], Any]
-    ) -> bool:
+    async def process_with_retry(self, message: StreamMessage, handler: Callable[[Dict[str, Any]], Any]) -> bool:
         """Executes handler with exponential backoff; pushes to DLQ on repeated failure."""
         for attempt in range(message.max_retries):
             try:
@@ -79,7 +78,7 @@ class StreamBroker:
             except Exception as ex:
                 message.retry_count = attempt + 1
                 message.error_trace = str(ex)
-                backoff_delay = 0.05 * (2 ** attempt)
+                backoff_delay = 0.05 * (2**attempt)
                 logger.warning(
                     "Stream handler attempt failed; backing off",
                     msg_id=message.message_id,

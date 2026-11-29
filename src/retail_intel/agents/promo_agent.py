@@ -18,9 +18,9 @@ logger = get_logger("agents.promo")
 class PromoDissectionResult(BaseModel):
     competitor_sku: str
     base_msrp: float
-    coupon_clipped: float            # amounts in the listing currency
+    coupon_clipped: float  # amounts in the listing currency
     cart_discount: float
-    final_effective_price: Optional[float]   # catalog currency; None when there is no comparable price
+    final_effective_price: Optional[float]  # catalog currency; None when there is no comparable price
     effective_discount_pct: float
     requires_map_review: bool
     # "BASE_ONLY", "ON_PAGE_COUPON", "DYNAMIC_BASKET_DISCOUNT", "OTHER_OFFER"

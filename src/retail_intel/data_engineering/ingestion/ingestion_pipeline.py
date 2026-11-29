@@ -23,6 +23,7 @@ _INGEST_SEMAPHORE_SIZE = 32
 
 class IngestionPayload(BaseModel):
     """Raw competitor crawled item payload."""
+
     competitor_id: str
     competitor_name: str
     competitor_sku: str
@@ -33,7 +34,7 @@ class IngestionPayload(BaseModel):
     scraped_base_price: float
     on_page_coupon: float = 0.0
     cart_discount: float = 0.0
-    final_effective_price: Optional[float] = None   # legacy input; never used to price (see domain.listing_price)
+    final_effective_price: Optional[float] = None  # legacy input; never used to price (see domain.listing_price)
     currency: Optional[str] = None
     offers: List[Dict[str, Any]] = Field(default_factory=list)
     tax_treatment: str = "UNKNOWN"
@@ -59,6 +60,7 @@ class IngestionPayload(BaseModel):
 
 class RawCrawlEvent(BaseModel):
     """Event envelope emitted downstream into stream broker and storage."""
+
     event_id: str
     timestamp: float
     payload: IngestionPayload
@@ -103,8 +105,10 @@ class IngestionPipeline:
             return False  # not observed is not a stock finding
         if payload.is_phantom_stock:
             return True
-        if (availability.state in (AvailabilityState.BACKORDER, AvailabilityState.OUT_OF_STOCK)
-                and (payload.fulfillment_latency_days or 0) >= 30):
+        if (
+            availability.state in (AvailabilityState.BACKORDER, AvailabilityState.OUT_OF_STOCK)
+            and (payload.fulfillment_latency_days or 0) >= 30
+        ):
             return True
         specs = payload.specifications or {}
         if "sold out" in str(specs.get("stock_flag", "")).lower():

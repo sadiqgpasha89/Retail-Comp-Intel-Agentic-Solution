@@ -15,6 +15,7 @@ logger = get_logger("mlops.drift_radar")
 
 class DriftReport(BaseModel):
     """Encapsulates statistical drift metrics across features, embeddings, and concepts."""
+
     timestamp: float
     psi_score: float
     psi_status: str  # "STABLE", "WARNING", "CRITICAL"
@@ -31,6 +32,7 @@ class DriftReport(BaseModel):
 
 class PageHinkleyTest:
     """Sequential analysis test for concept drift on classification residual error."""
+
     def __init__(self, delta: float = 0.05, threshold: float = 2.0, alpha: float = 0.99):
         self.delta = delta
         self.threshold = threshold
@@ -58,6 +60,7 @@ class PageHinkleyTest:
 
 class DriftRadar:
     """Enterprise Statistical Drift Radar for Retail Competitor Feeds."""
+
     def __init__(self):
         self.ph_test = PageHinkleyTest(threshold=settings.page_hinkley_threshold)
         # Reference price distribution for PSI. This is the bundled demo baseline; in a real

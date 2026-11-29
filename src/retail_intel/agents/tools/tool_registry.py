@@ -48,7 +48,8 @@ class ToolRegistry:
             },
             "hidden_specs": {
                 "oem_factory_id": (
-                    "OEM-FURN-DONGGUAN-99" if "chair" in pdp_url.lower() or "nov" in sku.lower()
+                    "OEM-FURN-DONGGUAN-99"
+                    if "chair" in pdp_url.lower() or "nov" in sku.lower()
                     else "OEM-DISPLAYS-KOREA-12"
                 ),
                 "patent_ref": "PAT-FURN-2024-8871" if "nov" in sku.lower() else None,
@@ -161,8 +162,13 @@ class ToolRegistry:
             self.tool_success_count += 1
         else:
             self.tool_error_count += 1
-        self.invocation_history.append(ToolInvocationRecord(
-            tool_name=tool_name, arguments=arguments, output=output,
-            duration_ms=round(duration_ms, 2), status=status,
-        ))
+        self.invocation_history.append(
+            ToolInvocationRecord(
+                tool_name=tool_name,
+                arguments=arguments,
+                output=output,
+                duration_ms=round(duration_ms, 2),
+                status=status,
+            )
+        )
         del self.invocation_history[:-1000]  # bound memory

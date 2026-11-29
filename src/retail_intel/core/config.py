@@ -12,12 +12,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class ExecutionMode(str, Enum):
     """Supported infrastructure runtime modes."""
+
     OPEN_STACK = "open_stack"
     GCP = "gcp"
 
 
 class AuthMode(str, Enum):
     """How the API identifies a caller (see api/auth.py)."""
+
     OIDC = "oidc"
     DEMO = "demo"
 
@@ -34,6 +36,7 @@ def _resolve_base_dir() -> Path:
 
 class AppSettings(BaseSettings):
     """Application-wide settings with environment overrides."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -65,13 +68,15 @@ class AppSettings(BaseSettings):
     default_weight_attributes: float = 0.20
 
     # Category-specific multimodal weight calibration
-    category_weights: Dict[str, Dict[str, float]] = Field(default_factory=lambda: {
-        "apparel": {"alpha": 0.25, "beta": 0.55, "gamma": 0.20},
-        "electronics": {"alpha": 0.35, "beta": 0.25, "gamma": 0.40},
-        "grocery": {"alpha": 0.40, "beta": 0.20, "gamma": 0.40},
-        "hardware": {"alpha": 0.20, "beta": 0.20, "gamma": 0.60},
-        "furniture": {"alpha": 0.30, "beta": 0.45, "gamma": 0.25},
-    })
+    category_weights: Dict[str, Dict[str, float]] = Field(
+        default_factory=lambda: {
+            "apparel": {"alpha": 0.25, "beta": 0.55, "gamma": 0.20},
+            "electronics": {"alpha": 0.35, "beta": 0.25, "gamma": 0.40},
+            "grocery": {"alpha": 0.40, "beta": 0.20, "gamma": 0.40},
+            "hardware": {"alpha": 0.20, "beta": 0.20, "gamma": 0.60},
+            "furniture": {"alpha": 0.30, "beta": 0.45, "gamma": 0.25},
+        }
+    )
 
     # MLOps Drift Tolerances
     psi_warning_threshold: float = 0.10
@@ -81,19 +86,19 @@ class AppSettings(BaseSettings):
 
     # LLM & Agentic AI Settings
     gemini_api_key: Optional[str] = None
-    gemini_model: str = ""                # required with a key; no default, because model names are retired
+    gemini_model: str = ""  # required with a key; no default, because model names are retired
     llm_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     llm_max_attempts: int = Field(default=2, ge=1, le=5)
     llm_max_output_tokens: int = Field(default=512, ge=64, le=8192)
-    llm_max_calls_per_hour: int = Field(default=100, ge=0)    # per tenant and server process
+    llm_max_calls_per_hour: int = Field(default=100, ge=0)  # per tenant and server process
     # Domains that listing URLs and tool destinations may use, comma-separated; subdomains are included.
     # The default, the reserved ".example" domain, covers the demo catalog only.
     tool_allowed_domains: str = "example"
     agent_max_iterations: int = 6
 
     # Collection worker and partner feeds
-    feed_allowed_hosts: str = ""          # comma-separated hosts that feeds may use; empty means no feed
-    feed_allow_local_http: bool = False   # tests only: http to an allowed host, never with APP_ENV=production
+    feed_allowed_hosts: str = ""  # comma-separated hosts that feeds may use; empty means no feed
+    feed_allow_local_http: bool = False  # tests only: http to an allowed host, never with APP_ENV=production
     feed_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     collection_max_attempts: int = Field(default=4, ge=1, le=20)
     collection_backoff_seconds: float = Field(default=30.0, ge=0, le=3600)
@@ -117,12 +122,12 @@ class AppSettings(BaseSettings):
     oidc_role_map: Dict[str, str] = Field(default_factory=dict)  # provider value -> application role
 
     # Governed domain layer (observations, audit, recommendation workflow)
-    tenant_id: str = "demo"                    # default tenant, and the only tenant of demo mode
-    additional_tenant_ids: str = ""            # comma-separated; each tenant has separate data
-    observation_db_path: str = ":memory:"      # set to a file path to persist observations/recommendations
-    writes_enabled: bool = False                # downstream writes stay OFF; no write integration ships by default
-    min_gross_margin_pct: float = 10.0          # policy floor, % of price
-    max_price_change_pct: float = 30.0          # policy bound on a single proposed change
+    tenant_id: str = "demo"  # default tenant, and the only tenant of demo mode
+    additional_tenant_ids: str = ""  # comma-separated; each tenant has separate data
+    observation_db_path: str = ":memory:"  # set to a file path to persist observations/recommendations
+    writes_enabled: bool = False  # downstream writes stay OFF; no write integration ships by default
+    min_gross_margin_pct: float = 10.0  # policy floor, % of price
+    max_price_change_pct: float = 30.0  # policy bound on a single proposed change
     economics_max_age_days: int = Field(default=90, ge=1, le=3650)  # older sales and cost periods are not used
 
     # Local storage directory for file-backed provider

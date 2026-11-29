@@ -58,8 +58,13 @@ def signing_key():
 def make_token(signing_key):
     def make(role="admin", tenant="demo", key=None, algorithm="RS256", drop=(), **claims):
         payload = {
-            "sub": f"user-{role}", "iss": ISSUER, "aud": AUDIENCE, "exp": int(time.time()) + 300,
-            "tenant_id": tenant, "roles": [role], **claims,
+            "sub": f"user-{role}",
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "exp": int(time.time()) + 300,
+            "tenant_id": tenant,
+            "roles": [role],
+            **claims,
         }
         for name in drop:
             del payload[name]
@@ -77,8 +82,11 @@ def bearer(make_token):
 def oidc_client(monkeypatch, signing_key):
     """OIDC mode with the tenants "demo" and "acme". The test key replaces the provider's key lookup."""
     for name, value in {
-        "auth_mode": AuthMode.OIDC, "oidc_issuer": ISSUER, "oidc_audience": AUDIENCE,
-        "oidc_jwks_url": ISSUER + "jwks.json", "additional_tenant_ids": "acme",
+        "auth_mode": AuthMode.OIDC,
+        "oidc_issuer": ISSUER,
+        "oidc_audience": AUDIENCE,
+        "oidc_jwks_url": ISSUER + "jwks.json",
+        "additional_tenant_ids": "acme",
     }.items():
         monkeypatch.setattr(settings, name, value)
     public_key = SimpleNamespace(key=signing_key.public_key())

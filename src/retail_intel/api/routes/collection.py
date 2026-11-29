@@ -34,8 +34,12 @@ async def queue_collection(source_id: str, request: Request, principal: Principa
 
 
 @router.get("/collection/runs", response_model=List[CollectionRun], dependencies=[Depends(can_read)])
-async def list_runs(request: Request, source_id: Optional[str] = None, status: Optional[RunStatus] = None,
-                    limit: int = Query(100, ge=1, le=1000)):
+async def list_runs(
+    request: Request,
+    source_id: Optional[str] = None,
+    status: Optional[RunStatus] = None,
+    limit: int = Query(100, ge=1, le=1000),
+):
     """Run history, newest last."""
     runs = CollectionService(get_app_state(request)).runs.values()
     return [r for r in runs if source_id in (None, r.source_id) and status in (None, r.status)][-limit:]
@@ -57,8 +61,9 @@ async def retry_run(run_id: str, request: Request, principal: Principal = Depend
 
 
 @router.post("/catalog/internal/import", response_model=Reconciliation)
-async def import_internal_products(body: ProductImportRequest, request: Request,
-                                   principal: Principal = Depends(can_administer)):
+async def import_internal_products(
+    body: ProductImportRequest, request: Request, principal: Principal = Depends(can_administer)
+):
     """Validates and reconciles internal products. `dry_run` (the default) only reports."""
     try:
         return import_products(get_app_state(request), body, principal.subject)

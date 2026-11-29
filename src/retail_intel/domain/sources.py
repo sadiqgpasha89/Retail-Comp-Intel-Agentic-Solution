@@ -21,7 +21,15 @@ from pydantic import BaseModel, Field
 
 from retail_intel.domain.availability import classify_availability
 from retail_intel.domain.pricing import TaxTreatment
-from retail_intel.domain.observations import (CollectionMethod, Observation, Provenance, QualityFlag, new_observation, price_values, sha256_hex)
+from retail_intel.domain.observations import (
+    CollectionMethod,
+    Observation,
+    Provenance,
+    QualityFlag,
+    new_observation,
+    price_values,
+    sha256_hex,
+)
 from retail_intel.domain.safety import should_quarantine
 
 
@@ -35,16 +43,30 @@ class SourceType(str, Enum):
 
 
 # Order of preference when several sources can supply the same data (plan: APIs, feeds, licensed, public pages).
-SOURCE_PREFERENCE = [SourceType.OFFICIAL_API, SourceType.PARTNER_FEED, SourceType.LICENSED_PROVIDER,
-                     SourceType.PUBLIC_WEB, SourceType.MANUAL_UPLOAD, SourceType.DEMO]
+SOURCE_PREFERENCE = [
+    SourceType.OFFICIAL_API,
+    SourceType.PARTNER_FEED,
+    SourceType.LICENSED_PROVIDER,
+    SourceType.PUBLIC_WEB,
+    SourceType.MANUAL_UPLOAD,
+    SourceType.DEMO,
+]
 
-NEVER_PERMITTED_ACTIONS = {"bypass_authentication", "bypass_paywall", "solve_captcha", "evade_rate_limit",
-                           "place_order", "complete_checkout", "create_account", "make_payment"}
+NEVER_PERMITTED_ACTIONS = {
+    "bypass_authentication",
+    "bypass_paywall",
+    "solve_captcha",
+    "evade_rate_limit",
+    "place_order",
+    "complete_checkout",
+    "create_account",
+    "make_payment",
+}
 
 
 class SourcePolicy(BaseModel):
-    permitted: bool = False                 # must be set explicitly; default is "not permitted"
-    basis: str = ""                         # e.g. "API contract 2026-03", "ToS + robots reviewed by <name> on <date>"
+    permitted: bool = False  # must be set explicitly; default is "not permitted"
+    basis: str = ""  # e.g. "API contract 2026-03", "ToS + robots reviewed by <name> on <date>"
     reviewed_by: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     revoked_at: Optional[datetime] = None
@@ -54,6 +76,7 @@ class SourcePolicy(BaseModel):
 
 class FeedConfig(BaseModel):
     """Where a partner feed is. The secret stays in an environment variable of the worker."""
+
     url: str = Field(max_length=2048)
     token_env: Optional[str] = Field(default=None, max_length=128)
     page_size: int = Field(default=100, ge=1, le=1000)
@@ -71,7 +94,7 @@ class CompetitorSource(BaseModel):
     channel: str = "online"
     categories: List[str] = Field(default_factory=list)
     source_type: SourceType
-    priority: int = Field(default=3, ge=1, le=5)          # 1 = highest
+    priority: int = Field(default=3, ge=1, le=5)  # 1 = highest
     schedule_cron: Optional[str] = None
     feed: Optional[FeedConfig] = None
     freshness_sla_hours: int = 24
@@ -134,7 +157,10 @@ class SourceRegistry:
 
 class TokenBucket:
     """Per-source rate limiter. Clock is injectable so tests are deterministic."""
-    def __init__(self, per_minute: int, burst: Optional[int] = None, clock: Callable[[], float] = time.monotonic) -> None:
+
+    def __init__(
+        self, per_minute: int, burst: Optional[int] = None, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self.rate = per_minute / 60.0
         self.capacity = float(burst or per_minute)
         self.tokens = self.capacity
@@ -152,9 +178,15 @@ class TokenBucket:
             return False
 
 
-def retry_with_backoff(fn: Callable[[], Any], *, attempts: int = 4, base_delay: float = 0.5, max_delay: float = 8.0,
-                       retry_on: Tuple[Type[BaseException], ...] = (Exception,),
-                       sleep: Callable[[float], None] = time.sleep) -> Any:
+def retry_with_backoff(
+    fn: Callable[[], Any],
+    *,
+    attempts: int = 4,
+    base_delay: float = 0.5,
+    max_delay: float = 8.0,
+    retry_on: Tuple[Type[BaseException], ...] = (Exception,),
+    sleep: Callable[[float], None] = time.sleep,
+) -> Any:
     """Bounded exponential backoff. Raises the last error after `attempts` tries; never loops forever."""
     last: Optional[BaseException] = None
     for i in range(attempts):
@@ -163,7 +195,7 @@ def retry_with_backoff(fn: Callable[[], Any], *, attempts: int = 4, base_delay: 
         except retry_on as e:  # noqa: PERF203
             last = e
             if i < attempts - 1:
-                sleep(min(max_delay, base_delay * (2 ** i)))
+                sleep(min(max_delay, base_delay * (2**i)))
     assert last is not None
     raise last
 
@@ -176,7 +208,9 @@ class SourceHealth(BaseModel):
     quarantined: int = 0
     last_success_at: Optional[datetime] = None
 
-    def record_run(self, ok: bool, *, parse_errors: int = 0, quarantined: int = 0, at: Optional[datetime] = None) -> None:
+    def record_run(
+        self, ok: bool, *, parse_errors: int = 0, quarantined: int = 0, at: Optional[datetime] = None
+    ) -> None:
         self.runs += 1
         self.failures += 0 if ok else 1
         self.parse_errors += parse_errors
@@ -233,10 +267,20 @@ def validate_gtin_checksum(gtin: Optional[str]) -> bool:
     return (10 - total % 10) % 10 == int(d[-1])
 
 
-def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenant_id: str, run_id: str,
-                    retrieved_at: Optional[datetime] = None, parser_version: str = "import-1.0",
-                    evidence_uri: Optional[str] = None, gate: Optional[ComplianceGate] = None,
-                    method: Optional[CollectionMethod] = None, source_url: Optional[str] = None) -> ImportResult:
+def import_listings(
+    content: bytes,
+    fmt: str,
+    source: CompetitorSource,
+    *,
+    tenant_id: str,
+    run_id: str,
+    retrieved_at: Optional[datetime] = None,
+    parser_version: str = "import-1.0",
+    evidence_uri: Optional[str] = None,
+    gate: Optional[ComplianceGate] = None,
+    method: Optional[CollectionMethod] = None,
+    source_url: Optional[str] = None,
+) -> ImportResult:
     """Parse an uploaded CSV/JSON listing file into observations. Malformed rows are rejected with a reason, never
     silently repaired; rows with injection-like text are stored but quarantined; a rejected row never becomes data."""
     (gate or ComplianceGate()).assert_allowed(source, "read_listing")
@@ -253,9 +297,18 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
     if source.source_type == SourceType.DEMO:
         method = CollectionMethod.DEMO_DATA
     method = method or CollectionMethod.MANUAL_UPLOAD
-    prov = Provenance(tenant_id=tenant_id, source_id=source.source_id, competitor_id=source.competitor_id,
-                      collection_method=method, source_url=source_url, retrieved_at=retrieved_at, parser_version=parser_version,
-                      payload_hash=payload_hash, evidence_uri=evidence_uri, run_id=run_id)
+    prov = Provenance(
+        tenant_id=tenant_id,
+        source_id=source.source_id,
+        competitor_id=source.competitor_id,
+        collection_method=method,
+        source_url=source_url,
+        retrieved_at=retrieved_at,
+        parser_version=parser_version,
+        payload_hash=payload_hash,
+        evidence_uri=evidence_uri,
+        run_id=run_id,
+    )
     res = ImportResult(payload_hash=payload_hash, rows_total=len(rows))
     for i, row in enumerate(rows, start=1):
         if not isinstance(row, dict):
@@ -267,9 +320,15 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             continue
         listing_id = str(row["competitor_sku"]).strip()
         if not re.fullmatch(IDENTIFIER_PATTERN, listing_id):
-            res.rejected.append(RejectedRow(row=i, reason=(
-                "competitor_sku must start with a letter or digit, contain only letters, digits, '.', '_' or '-', "
-                "and be at most 128 characters")))
+            res.rejected.append(
+                RejectedRow(
+                    row=i,
+                    reason=(
+                        "competitor_sku must start with a letter or digit, contain only letters, digits, '.', '_' or '-', "
+                        "and be at most 128 characters"
+                    ),
+                )
+            )
             continue
         try:
             price = _dec(row["price"])
@@ -280,7 +339,11 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             tax = str(row.get("tax_treatment") or "UNKNOWN").strip().upper()
             if tax not in TaxTreatment.__members__:
                 raise ValueError(f"unknown tax_treatment: {row.get('tax_treatment')!r}")
-            observed = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00")) if row.get("observed_at") else retrieved_at
+            observed = (
+                datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
+                if row.get("observed_at")
+                else retrieved_at
+            )
             if observed.tzinfo is None:
                 observed = observed.replace(tzinfo=timezone.utc)
             pack = int(row["pack_size"]) if str(row.get("pack_size", "")).strip() else None
@@ -292,7 +355,9 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             res.rejected.append(RejectedRow(row=i, reason="price must be positive"))
             continue
         flags: List[QualityFlag] = []
-        scan = should_quarantine(str(row.get("title", "")), str(row.get("description", "")), str(row.get("category", "")))
+        scan = should_quarantine(
+            str(row.get("title", "")), str(row.get("description", "")), str(row.get("category", ""))
+        )
         if scan.suspicious:
             flags += [QualityFlag.SUSPICIOUS_CONTENT, QualityFlag.QUARANTINED]
             res.quarantined_rows.append(i)
@@ -300,15 +365,34 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
         if gtin and not validate_gtin_checksum(gtin):
             flags.append(QualityFlag.UNVERIFIED_GTIN)
         region = str(row.get("region") or source.region)
-        pv = price_values(list_price=list_price, sale_price=price if price < list_price else None, shipping_fee=ship,
-                          pack_size=pack, tax_treatment=tax, tax_rate=tax_rate, free_shipping_threshold=free_ship)
-        pv.update({"title": str(row["title"])[:500], "brand": row.get("brand"), "category": row.get("category"),
-                   "gtin": gtin or None, "url": row.get("url")})
-        res.observations.append(new_observation("price", prov, listing_id, observed, pv, region, str(row["currency"]), flags))
+        pv = price_values(
+            list_price=list_price,
+            sale_price=price if price < list_price else None,
+            shipping_fee=ship,
+            pack_size=pack,
+            tax_treatment=tax,
+            tax_rate=tax_rate,
+            free_shipping_threshold=free_ship,
+        )
+        pv.update(
+            {
+                "title": str(row["title"])[:500],
+                "brand": row.get("brand"),
+                "category": row.get("category"),
+                "gtin": gtin or None,
+                "url": row.get("url"),
+            }
+        )
+        res.observations.append(
+            new_observation("price", prov, listing_id, observed, pv, region, str(row["currency"]), flags)
+        )
         if str(row.get("availability", "")).strip() or dmin is not None:
             av = classify_availability(row.get("availability"), dmin, dmin)
-            res.observations.append(new_observation("availability", prov, listing_id, observed,
-                                                    json.loads(av.model_dump_json()), region, None, flags))
+            res.observations.append(
+                new_observation(
+                    "availability", prov, listing_id, observed, json.loads(av.model_dump_json()), region, None, flags
+                )
+            )
         if row.get("offers"):
             offers = row["offers"]
             try:
@@ -316,6 +400,9 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
             except json.JSONDecodeError:
                 res.rejected.append(RejectedRow(row=i, reason="offers column is not valid JSON (price row kept)"))
                 continue
-            res.observations.append(new_observation("promotion", prov, listing_id, observed, {"offers": offers}, region,
-                                                    str(row["currency"]), flags))
+            res.observations.append(
+                new_observation(
+                    "promotion", prov, listing_id, observed, {"offers": offers}, region, str(row["currency"]), flags
+                )
+            )
     return res

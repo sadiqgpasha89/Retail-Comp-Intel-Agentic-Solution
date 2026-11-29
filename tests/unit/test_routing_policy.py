@@ -18,10 +18,22 @@ pytestmark = pytest.mark.unit
 
 def _record(sku):
     return NormalizedProductRecord(
-        source_id="s", sku=sku, title_clean="office chair", brand_clean="b", gpc_category_code="10000000",
-        gpc_category_name="n", base_price=100.0, effective_price=100.0, unit_price=100.0,
-        unit_measure_standard="count", pack_size=1, stock_status="IN_STOCK", fulfillment_latency_days=1,
-        image_url="", pdp_url="", raw_payload_ref={"cost_of_goods": 60.0},
+        source_id="s",
+        sku=sku,
+        title_clean="office chair",
+        brand_clean="b",
+        gpc_category_code="10000000",
+        gpc_category_name="n",
+        base_price=100.0,
+        effective_price=100.0,
+        unit_price=100.0,
+        unit_measure_standard="count",
+        pack_size=1,
+        stock_status="IN_STOCK",
+        fulfillment_latency_days=1,
+        image_url="",
+        pdp_url="",
+        raw_payload_ref={"cost_of_goods": 60.0},
     )
 
 

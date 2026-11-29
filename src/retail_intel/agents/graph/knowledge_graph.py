@@ -41,12 +41,16 @@ class RetailKnowledgeGraph:
 
         self.add_edge("BRAND-AURA", "PARENT-HORIZON", "SUBSIDIARY_OF", {"acquired_year": 2021})
         self.add_edge("BRAND-VORTEX", "PARENT-HORIZON", "SUBSIDIARY_OF", {"acquired_year": 2019})
-        self.add_edge("BRAND-NOVA", "PARENT-HORIZON", "SUBSIDIARY_OF", {"acquired_year": 2024, "type": "Private Label Line"})
+        self.add_edge(
+            "BRAND-NOVA", "PARENT-HORIZON", "SUBSIDIARY_OF", {"acquired_year": 2024, "type": "Private Label Line"}
+        )
 
         # 2. OEM Manufacturing Nodes
         self.add_node("OEM-AUDIO-SHENZHEN-88", "OEM_Factory", {"region": "Shenzhen", "tier": "Tier-1 Acoustic"})
         self.add_node("OEM-DISPLAYS-KOREA-12", "OEM_Factory", {"region": "Gumi", "tier": "Gen-8 OLED Fab"})
-        self.add_node("OEM-FURN-DONGGUAN-99", "OEM_Factory", {"region": "Dongguan", "specialty": "Ergonomic Mesh Hardware"})
+        self.add_node(
+            "OEM-FURN-DONGGUAN-99", "OEM_Factory", {"region": "Dongguan", "specialty": "Ergonomic Mesh Hardware"}
+        )
 
         # 3. Internal SKUs
         self.add_node("INT-EL-001", "Internal_SKU", {"title": "AuraWave Pro Headphones", "msrp": 349.99})
@@ -80,13 +84,15 @@ class RetailKnowledgeGraph:
         in_edges = self.graph.in_edges(oem_factory_id, data=True)
         for src, _, data in in_edges:
             node_data = self.graph.nodes[src]
-            affiliations.append({
-                "product_id": src,
-                "label": node_data.get("label"),
-                "title": node_data.get("title", src),
-                "relationship": data.get("relationship"),
-                "edge_properties": data,
-            })
+            affiliations.append(
+                {
+                    "product_id": src,
+                    "label": node_data.get("label"),
+                    "title": node_data.get("title", src),
+                    "relationship": data.get("relationship"),
+                    "edge_properties": data,
+                }
+            )
         return affiliations
 
     def get_brand_hierarchy(self, brand_name: str) -> Optional[Dict[str, Any]]:

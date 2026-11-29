@@ -17,6 +17,7 @@ logger = get_logger("data_engineering.feature_store")
 
 class MultimodalVector(BaseModel):
     """Encapsulates component representation vectors and combined multimodal embedding."""
+
     sku: str
     dimension: int
     alpha: float
@@ -115,7 +116,7 @@ class FeatureStore:
     def index_internal_catalog(self, internal_records: List[NormalizedProductRecord]) -> int:
         """Indexes internal products into the vector search provider (HNSW/ANN)."""
         self.cached_features.clear()
-        
+
         ids: List[str] = []
         vectors: List[List[float]] = []
         metadata: List[Dict[str, Any]] = []

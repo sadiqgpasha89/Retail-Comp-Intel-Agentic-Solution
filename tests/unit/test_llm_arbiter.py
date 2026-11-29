@@ -42,10 +42,24 @@ class Fake(BaseLLMProvider):
 def _record(title="Office chair", oem=None, **raw):
     specs = {"oem_factory_id": oem} if oem else {}
     return NormalizedProductRecord(
-        source_id="c", sku="C-1", title_clean=title, brand_clean="b", gpc_category_code="1", gpc_category_name="n",
-        base_price=10.0, effective_price=10.0, unit_price=10.0, unit_measure_standard="count", pack_size=1,
-        stock_status="IN_STOCK", fulfillment_latency_days=1, image_url="", pdp_url="",
-        normalized_attributes=specs, raw_payload_ref={"title": title, "specifications": specs, **raw})
+        source_id="c",
+        sku="C-1",
+        title_clean=title,
+        brand_clean="b",
+        gpc_category_code="1",
+        gpc_category_name="n",
+        base_price=10.0,
+        effective_price=10.0,
+        unit_price=10.0,
+        unit_measure_standard="count",
+        pack_size=1,
+        stock_status="IN_STOCK",
+        fulfillment_latency_days=1,
+        image_url="",
+        pdp_url="",
+        normalized_attributes=specs,
+        raw_payload_ref={"title": title, "specifications": specs, **raw},
+    )
 
 
 async def _match(provider, tau=0.80, competitor=None):
@@ -73,10 +87,21 @@ async def test_a_stronger_claim_than_the_rules_support_is_refused(verdict):
     assert (result.match_type, result.llm.status) == ("DIRECT_SUBSTITUTE", "unsupported_proposal")
 
 
-@pytest.mark.parametrize("reply", [
-    "", "not json", "[]", '{"verdict": "DIRECT_SUBSTITUTE"}', _answer("BUY_NOW"), _answer(confidence=1.5),
-    _answer(confidence="NaN"), _answer(reasoning=""), _answer(reasoning="x" * 1001), _answer(approve=True),
-])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "",
+        "not json",
+        "[]",
+        '{"verdict": "DIRECT_SUBSTITUTE"}',
+        _answer("BUY_NOW"),
+        _answer(confidence=1.5),
+        _answer(confidence="NaN"),
+        _answer(reasoning=""),
+        _answer(reasoning="x" * 1001),
+        _answer(approve=True),
+    ],
+)
 async def test_malformed_output_falls_back_to_the_rules(reply):
     provider = Fake(reply)
     result = await _match(provider)
@@ -155,16 +180,22 @@ async def test_gemini_request_is_bounded_and_valid_for_the_sdk():
     assert await provider.generate_response("p", "s") == _answer()
     config = types.GenerateContentConfig.model_validate(seen["config"])
     assert (config.max_output_tokens, config.response_mime_type, config.temperature) == (
-        settings.llm_max_output_tokens, "application/json", 0)
+        settings.llm_max_output_tokens,
+        "application/json",
+        0,
+    )
     assert seen["model"] == "some-model"
     assert GeminiLLMProvider("m", "test-key")._get_client() is not None  # the real SDK accepts the options
 
 
-@pytest.mark.parametrize("reply, source, verdict, match_class", [
-    (_answer("CONTRADICTORY_LISTING"), "model", "CONTRADICTORY_LISTING", "NEEDS_REVIEW"),
-    (_answer("DIRECT_SUBSTITUTE", 0.1), "model", "DIRECT_SUBSTITUTE", "NEEDS_REVIEW"),
-    ("garbage", "rules", "EQUIVALENT_PRIVATE_LABEL", "PRIVATE_LABEL_EQUIVALENT"),
-])
+@pytest.mark.parametrize(
+    "reply, source, verdict, match_class",
+    [
+        (_answer("CONTRADICTORY_LISTING"), "model", "CONTRADICTORY_LISTING", "NEEDS_REVIEW"),
+        (_answer("DIRECT_SUBSTITUTE", 0.1), "model", "DIRECT_SUBSTITUTE", "NEEDS_REVIEW"),
+        ("garbage", "rules", "EQUIVALENT_PRIVATE_LABEL", "PRIVATE_LABEL_EQUIVALENT"),
+    ],
+)
 async def test_the_analyze_route_applies_and_reports_the_model_answer(reply, source, verdict, match_class):
     state = (await load_tenant_states())[settings.tenant_id]
     state.supervisor.matcher.arbiter.provider = Fake(reply)
@@ -172,7 +203,6 @@ async def test_the_analyze_route_applies_and_reports_the_model_answer(reply, sou
     data = await analyze_competitor_sku(IntelligenceRequest(competitor_sku="ZEN-TV-65-OLED"), request)
     assert (data["answer_source"], data["verdict"], data["match_class"]) == (source, verdict, match_class)
     assert data["llm"]["model"] == "fake-1"
-    assert data["match_decision"]["model_version"] == (
-        "fake-1/matcher-v2" if source == "model" else "rule-agents-v1")
+    assert data["match_decision"]["model_version"] == ("fake-1/matcher-v2" if source == "model" else "rule-agents-v1")
     metrics = state.metrics_engine.compute_metrics().agentic
     assert (metrics.llm_answers_used, metrics.llm_fallbacks) == ((1, 0) if source == "model" else (0, 1))

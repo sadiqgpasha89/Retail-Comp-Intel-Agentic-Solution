@@ -105,10 +105,7 @@ def test_recommendations_endpoints(test_client):
     assert "price_actions_missing_inputs" in summary_data
 
     # Test POST /api/v1/recommendations/orchestrate
-    res_orch = test_client.post(
-        "/api/v1/recommendations/orchestrate",
-        json={"competitor_sku": "ZEN-TV-65-OLED"}
-    )
+    res_orch = test_client.post("/api/v1/recommendations/orchestrate", json={"competitor_sku": "ZEN-TV-65-OLED"})
     assert res_orch.status_code == 200
     orch_data = res_orch.json()
     assert orch_data["status"] == "ORCHESTRATED"
@@ -149,7 +146,7 @@ def test_recommendation_lifecycle_is_governed(oidc_client, bearer):
     dry = post("execute", manager, {"idempotency_key": "integration-key-1"})
     assert dry.status_code == 200 and dry.json()["dry_run"] is True
     live = post("execute", manager, {"idempotency_key": "integration-key-2", "dry_run": False})
-    assert live.status_code == 409          # writes are disabled and no integration ships
+    assert live.status_code == 409  # writes are disabled and no integration ships
 
     assert oidc_client.get("/api/v1/audit/verify", headers=manager).json()["intact"] is True
 
@@ -188,8 +185,7 @@ def test_chaos_endpoints(test_client):
     assert "system_resilience_status" in data
 
     res_inject = test_client.post(
-        "/api/v1/chaos/inject",
-        json={"attack_type": "HONEYPOT_PRICE_COLLAPSE", "intensity": 1.0}
+        "/api/v1/chaos/inject", json={"attack_type": "HONEYPOT_PRICE_COLLAPSE", "intensity": 1.0}
     )
     assert res_inject.status_code == 200
     assert res_inject.json()["status"] == "ATTACK_SIMULATION_ACTIVE"

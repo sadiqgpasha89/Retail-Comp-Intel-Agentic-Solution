@@ -10,15 +10,35 @@ pytestmark = pytest.mark.integration
 
 GTIN = generate_gtin14(7)
 OURS = {
-    "sku": "INT-1", "gtin": GTIN, "title": "Acme Phone X 128GB", "brand": "Acme", "gpc_category": "99999999",
-    "canonical_category": "Phones", "current_price": 100.0, "cost_of_goods": 40.0, "unit_measure": "count",
-    "pack_size": 1, "specifications": {},
+    "sku": "INT-1",
+    "gtin": GTIN,
+    "title": "Acme Phone X 128GB",
+    "brand": "Acme",
+    "gpc_category": "99999999",
+    "canonical_category": "Phones",
+    "current_price": 100.0,
+    "cost_of_goods": 40.0,
+    "unit_measure": "count",
+    "pack_size": 1,
+    "specifications": {},
 }
 THEIRS = {
-    "competitor_id": "C", "competitor_name": "Comp", "competitor_sku": "COMP-1", "gtin": GTIN,
-    "title": OURS["title"], "brand": "Acme", "raw_category": "Phones", "scraped_base_price": 90.0,
-    "currency": "USD", "unit_measure": "count", "pack_size": 1, "stock_status": "IN_STOCK",
-    "fulfillment_latency_days": 1, "pdp_url": "https://c.example/p", "image_url": "", "specifications": {},
+    "competitor_id": "C",
+    "competitor_name": "Comp",
+    "competitor_sku": "COMP-1",
+    "gtin": GTIN,
+    "title": OURS["title"],
+    "brand": "Acme",
+    "raw_category": "Phones",
+    "scraped_base_price": 90.0,
+    "currency": "USD",
+    "unit_measure": "count",
+    "pack_size": 1,
+    "stock_status": "IN_STOCK",
+    "fulfillment_latency_days": 1,
+    "pdp_url": "https://c.example/p",
+    "image_url": "",
+    "specifications": {},
 }
 
 
@@ -50,13 +70,20 @@ def _offer(offer_id="o1", offer_type="CART_DISCOUNT", kind="AMOUNT_OFF", value="
 
 # ---- offers ---------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("changes, expected, flag", [
-    ({"on_page_coupon": 9.0}, 81.0, "REQUIRES_CODE_OR_CLIP"),
-    ({"offers": [_offer(offer_type="CLIPPED_COUPON", kind="PERCENT_OFF", conditions=["CLIP_REQUIRED"])]}, 81.0,
-     "REQUIRES_CODE_OR_CLIP"),
-    ({"cart_discount": 5.0}, 85.0, "TAX_TREATMENT_UNKNOWN"),
-    ({"offers": [_offer()]}, 80.0, "TAX_TREATMENT_UNKNOWN"),
-])
+
+@pytest.mark.parametrize(
+    "changes, expected, flag",
+    [
+        ({"on_page_coupon": 9.0}, 81.0, "REQUIRES_CODE_OR_CLIP"),
+        (
+            {"offers": [_offer(offer_type="CLIPPED_COUPON", kind="PERCENT_OFF", conditions=["CLIP_REQUIRED"])]},
+            81.0,
+            "REQUIRES_CODE_OR_CLIP",
+        ),
+        ({"cart_discount": 5.0}, 85.0, "TAX_TREATMENT_UNKNOWN"),
+        ({"offers": [_offer()]}, 80.0, "TAX_TREATMENT_UNKNOWN"),
+    ],
+)
 def test_clipped_coupons_and_cart_discounts(test_client, changes, expected, flag):
     _load(test_client, **changes)
     data = _analyze(test_client)
@@ -106,6 +133,7 @@ def test_an_expired_offer_is_not_applied(test_client):
 
 
 # ---- tax, shipping, FX, pack ----------------------------------------------------------------------------------
+
 
 def test_tax_inclusive_prices_are_compared_before_tax(test_client):
     _load(test_client, scraped_base_price=108.0, tax_treatment="INCLUSIVE", tax_rate=0.2)
@@ -168,16 +196,20 @@ def test_unlike_packs_compare_per_item(test_client):
 
 # ---- availability ---------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("status, state, action, phantom", [
-    ("IN_STOCK", "IN_STOCK", "AUTO_REPRICE_VOLUME_DEFENSE", False),
-    ("LOW_STOCK", "LOW_STOCK", "AUTO_REPRICE_VOLUME_DEFENSE", False),
-    ("OUT_OF_STOCK", "OUT_OF_STOCK", "HOLD_MARGIN_PHANTOM_DEFENSE", True),
-    ("BACKORDER", "BACKORDER", "HOLD_MARGIN_PHANTOM_DEFENSE", True),
-    ("PREORDER", "PREORDER", "VERIFY_BEFORE_PRICING", False),
-    ("UNKNOWN", "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
-    ("check failed", "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
-    (None, "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
-])
+
+@pytest.mark.parametrize(
+    "status, state, action, phantom",
+    [
+        ("IN_STOCK", "IN_STOCK", "AUTO_REPRICE_VOLUME_DEFENSE", False),
+        ("LOW_STOCK", "LOW_STOCK", "AUTO_REPRICE_VOLUME_DEFENSE", False),
+        ("OUT_OF_STOCK", "OUT_OF_STOCK", "HOLD_MARGIN_PHANTOM_DEFENSE", True),
+        ("BACKORDER", "BACKORDER", "HOLD_MARGIN_PHANTOM_DEFENSE", True),
+        ("PREORDER", "PREORDER", "VERIFY_BEFORE_PRICING", False),
+        ("UNKNOWN", "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
+        ("check failed", "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
+        (None, "UNKNOWN", "VERIFY_BEFORE_PRICING", False),
+    ],
+)
 def test_each_availability_state_drives_the_policy(test_client, status, state, action, phantom):
     _load(test_client, scraped_base_price=80.0, stock_status=status)
     assert _listing(test_client)["availability"]["state"] == state
@@ -188,10 +220,14 @@ def test_each_availability_state_drives_the_policy(test_client, status, state, a
     assert (found["action_type"], found["competitor_availability"]) == (action, state)
 
 
-@pytest.mark.parametrize("changes", [
-    {"fulfillment_latency_days": 90}, {"is_phantom_stock": True},
-    {"fulfillment_latency_days": 90, "is_phantom_stock": True},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fulfillment_latency_days": 90},
+        {"is_phantom_stock": True},
+        {"fulfillment_latency_days": 90, "is_phantom_stock": True},
+    ],
+)
 def test_unknown_availability_is_never_out_of_stock_or_a_phantom_finding(test_client, changes):
     _load(test_client, scraped_base_price=50.0, stock_status="UNKNOWN", **changes)
     data = _analyze(test_client, force_agentic=True)
@@ -208,6 +244,7 @@ def test_unknown_availability_is_never_out_of_stock_or_a_phantom_finding(test_cl
 
 # ---- recommendations use the same price -----------------------------------------------------------------------
 
+
 def _reviewed_price_recommendation(client):
     [action] = _recommendations(client)["top_actions"]
     assert action["action_type"] == "AUTO_REPRICE_VOLUME_DEFENSE"
@@ -221,21 +258,30 @@ def test_recommendation_catalog_analysis_and_evidence_share_one_price(test_clien
     action, rec_id = _reviewed_price_recommendation(test_client)
     analysis = _analyze(test_client)
     stored = test_client.get(f"/api/v1/recommendations/workflow/{rec_id}").json()
-    assert (action["competitor_price"] == action["recommended_price"] == float(stored["competitor_price"])
-            == float(stored["proposed_price"]) == analysis["competitor_effective_price"]
-            == _listing(test_client)["effective_price"] == 80.0)
+    assert (
+        action["competitor_price"]
+        == action["recommended_price"]
+        == float(stored["competitor_price"])
+        == float(stored["proposed_price"])
+        == analysis["competitor_effective_price"]
+        == _listing(test_client)["effective_price"]
+        == 80.0
+    )
     assert stored["price_breakdown"]["breakdown"]["lines"] and stored["evidence_ids"]
     evidence = [e for e in analysis["match_decision"]["evidence"] if e["kind"] == "price_evidence"]
     assert evidence and evidence[0]["reference"].startswith("evidence://")
     assert test_client.post(f"/api/v1/recommendations/{rec_id}/approve", json={}).status_code == 200
 
 
-@pytest.mark.parametrize("changes, code", [
-    ({"scraped_base_price": 85.0}, "COMPETITOR_PRICE_CHANGED"),
-    ({"scraped_base_price": 80.0, "stock_status": "UNKNOWN"}, "COMPETITOR_AVAILABILITY_UNKNOWN"),
-    ({"scraped_base_price": 80.0, "stock_status": "OUT_OF_STOCK"}, "COMPETITOR_NOT_PURCHASABLE"),
-    ({"scraped_base_price": 80.0, "currency": "EUR"}, "COMPETITOR_PRICE_NOT_COMPARABLE"),
-])
+@pytest.mark.parametrize(
+    "changes, code",
+    [
+        ({"scraped_base_price": 85.0}, "COMPETITOR_PRICE_CHANGED"),
+        ({"scraped_base_price": 80.0, "stock_status": "UNKNOWN"}, "COMPETITOR_AVAILABILITY_UNKNOWN"),
+        ({"scraped_base_price": 80.0, "stock_status": "OUT_OF_STOCK"}, "COMPETITOR_NOT_PURCHASABLE"),
+        ({"scraped_base_price": 80.0, "currency": "EUR"}, "COMPETITOR_PRICE_NOT_COMPARABLE"),
+    ],
+)
 def test_approval_is_blocked_when_the_competitor_facts_changed(test_client, changes, code):
     _load(test_client, scraped_base_price=80.0)
     _, rec_id = _reviewed_price_recommendation(test_client)
@@ -248,8 +294,13 @@ def test_approval_is_blocked_when_the_competitor_facts_changed(test_client, chan
 # ---- observed history and signals -----------------------------------------------------------------------------
 
 SOURCE = {
-    "source_id": "upload", "competitor_id": "COMP-UP", "merchant": "Upload Shop", "country": "US",
-    "currency": "USD", "source_type": "MANUAL_UPLOAD", "policy": {"permitted": True, "basis": "agreement"},
+    "source_id": "upload",
+    "competitor_id": "COMP-UP",
+    "merchant": "Upload Shop",
+    "country": "US",
+    "currency": "USD",
+    "source_type": "MANUAL_UPLOAD",
+    "policy": {"permitted": True, "basis": "agreement"},
 }
 HEADER = "competitor_sku,title,price,currency,availability,delivery_days,observed_at,tax_treatment,tax_rate,offers"
 

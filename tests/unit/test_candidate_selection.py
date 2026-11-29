@@ -21,10 +21,22 @@ pytestmark = pytest.mark.unit
 
 def _record(sku):
     return NormalizedProductRecord(
-        source_id="s", sku=sku, title_clean=sku, brand_clean="b", gpc_category_code="10000000",
-        gpc_category_name="n", base_price=100.0, effective_price=100.0, unit_price=100.0,
-        unit_measure_standard="count", pack_size=1, stock_status="IN_STOCK", fulfillment_latency_days=1,
-        image_url="", pdp_url="", raw_payload_ref={"cost_of_goods": 60.0},
+        source_id="s",
+        sku=sku,
+        title_clean=sku,
+        brand_clean="b",
+        gpc_category_code="10000000",
+        gpc_category_name="n",
+        base_price=100.0,
+        effective_price=100.0,
+        unit_price=100.0,
+        unit_measure_standard="count",
+        pack_size=1,
+        stock_status="IN_STOCK",
+        fulfillment_latency_days=1,
+        image_url="",
+        pdp_url="",
+        raw_payload_ref={"cost_of_goods": 60.0},
     )
 
 
@@ -38,8 +50,14 @@ def _pair(sku, score):
     else:
         decision = DecisionSplit.REJECT
     return ScoredCandidatePair(
-        competitor_sku="C-1", internal_sku=sku, score=score, decision=decision,
-        brand_match=True, category_match=True, price_ratio=1.0, feature_compatibility={},
+        competitor_sku="C-1",
+        internal_sku=sku,
+        score=score,
+        decision=decision,
+        brand_match=True,
+        category_match=True,
+        price_ratio=1.0,
+        feature_compatibility={},
     )
 
 

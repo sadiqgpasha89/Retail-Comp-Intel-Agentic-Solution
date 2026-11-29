@@ -41,7 +41,7 @@ class Provenance(BaseModel):
     collection_method: CollectionMethod
     source_url: Optional[str] = None
     retrieved_at: datetime
-    source_timestamp: Optional[datetime] = None      # when the source says the data is from, if it says
+    source_timestamp: Optional[datetime] = None  # when the source says the data is from, if it says
     parser_version: str
     payload_hash: str
     evidence_uri: Optional[str] = None
@@ -61,9 +61,10 @@ def sha256_hex(data: bytes | str) -> str:
 
 class Observation(BaseModel):
     """One immutable observation. `values` holds the kind-specific payload (see helpers below)."""
+
     observation_id: str
     kind: ObsKind
-    listing_id: str                      # competitor SKU / listing key within the competitor
+    listing_id: str  # competitor SKU / listing key within the competitor
     region: str = "GLOBAL"
     currency: Optional[str] = None
     observed_at: datetime
@@ -78,31 +79,63 @@ class Observation(BaseModel):
 
 def make_observation_id(kind: str, provenance: Provenance, listing_id: str, region: str, values: Dict[str, Any]) -> str:
     """Deterministic ID: re-ingesting the identical payload yields the same ID (idempotent)."""
-    digest = sha256_hex(canonical_json([kind, provenance.source_id, listing_id, region, provenance.payload_hash, values]))
+    digest = sha256_hex(
+        canonical_json([kind, provenance.source_id, listing_id, region, provenance.payload_hash, values])
+    )
     return f"obs_{kind[:3]}_{digest[:20]}"
 
 
-def price_values(list_price: Decimal | str, sale_price: Decimal | str | None = None, reference_price: Decimal | str | None = None,
-                 shipping_fee: Decimal | str | None = None, unit_price: Decimal | str | None = None,
-                 unit_measure: str | None = None, pack_size: int | None = None,
-                 tax_treatment: str = "UNKNOWN", tax_rate: Decimal | str | None = None,
-                 free_shipping_threshold: Decimal | str | None = None) -> Dict[str, Any]:
-    d = {"list_price": list_price, "sale_price": sale_price, "reference_price": reference_price,
-         "shipping_fee": shipping_fee, "unit_price": unit_price, "unit_measure": unit_measure,
-         "pack_size": pack_size, "tax_treatment": tax_treatment, "tax_rate": tax_rate,
-         "free_shipping_threshold": free_shipping_threshold}
+def price_values(
+    list_price: Decimal | str,
+    sale_price: Decimal | str | None = None,
+    reference_price: Decimal | str | None = None,
+    shipping_fee: Decimal | str | None = None,
+    unit_price: Decimal | str | None = None,
+    unit_measure: str | None = None,
+    pack_size: int | None = None,
+    tax_treatment: str = "UNKNOWN",
+    tax_rate: Decimal | str | None = None,
+    free_shipping_threshold: Decimal | str | None = None,
+) -> Dict[str, Any]:
+    d = {
+        "list_price": list_price,
+        "sale_price": sale_price,
+        "reference_price": reference_price,
+        "shipping_fee": shipping_fee,
+        "unit_price": unit_price,
+        "unit_measure": unit_measure,
+        "pack_size": pack_size,
+        "tax_treatment": tax_treatment,
+        "tax_rate": tax_rate,
+        "free_shipping_threshold": free_shipping_threshold,
+    }
     return {k: str(v) if isinstance(v, Decimal) else v for k, v in d.items() if v is not None}
 
 
-def new_observation(kind: ObsKind, provenance: Provenance, listing_id: str, observed_at: datetime, values: Dict[str, Any],
-                    region: str = "GLOBAL", currency: str | None = None,
-                    quality_flags: Optional[List[QualityFlag]] = None) -> Observation:
+def new_observation(
+    kind: ObsKind,
+    provenance: Provenance,
+    listing_id: str,
+    observed_at: datetime,
+    values: Dict[str, Any],
+    region: str = "GLOBAL",
+    currency: str | None = None,
+    quality_flags: Optional[List[QualityFlag]] = None,
+) -> Observation:
     flags = list(quality_flags or [])
     if provenance.collection_method == CollectionMethod.DEMO_DATA and QualityFlag.DEMO_DATA not in flags:
         flags.append(QualityFlag.DEMO_DATA)
-    return Observation(observation_id=make_observation_id(kind, provenance, listing_id, region, values), kind=kind,
-                       listing_id=listing_id, region=region, currency=currency, observed_at=observed_at,
-                       values=values, provenance=provenance, quality_flags=flags)
+    return Observation(
+        observation_id=make_observation_id(kind, provenance, listing_id, region, values),
+        kind=kind,
+        listing_id=listing_id,
+        region=region,
+        currency=currency,
+        observed_at=observed_at,
+        values=values,
+        provenance=provenance,
+        quality_flags=flags,
+    )
 
 
 def utcnow() -> datetime:

@@ -12,8 +12,8 @@ from retail_intel.domain.sources import CompetitorSource
 class SyncReport(BaseModel):
     added: int = 0
     updated: int = 0
-    not_comparable: List[str] = []     # in the catalog, but without a comparable price (for example no FX rate)
-    skipped_conflict: List[str] = []   # the listing ID already belongs to another competitor
+    not_comparable: List[str] = []  # in the catalog, but without a comparable price (for example no FX rate)
+    skipped_conflict: List[str] = []  # the listing ID already belongs to another competitor
 
 
 def _listing(state, source: CompetitorSource, listing_id: str) -> Optional[Dict[str, Any]]:
@@ -30,18 +30,29 @@ def _listing(state, source: CompetitorSource, listing_id: str) -> Optional[Dict[
     current = stock is not None and stock.observed_at >= price.observed_at
     availability = observed_availability(stock.values if current else {})
     return {
-        "competitor_id": source.competitor_id, "competitor_name": source.merchant, "competitor_sku": listing_id,
-        "gtin": values.get("gtin") or "", "title": values["title"], "brand": values.get("brand") or "",
+        "competitor_id": source.competitor_id,
+        "competitor_name": source.merchant,
+        "competitor_sku": listing_id,
+        "gtin": values.get("gtin") or "",
+        "title": values["title"],
+        "brand": values.get("brand") or "",
         "raw_category": values.get("category") or "",
         **observation_record(price, promotion),
         "list_price": float(values["list_price"]),
         "scraped_base_price": float(values.get("sale_price") or values["list_price"]),
-        "unit_measure": "count", "stock_status": availability.state.value,
-        "fulfillment_latency_days": availability.delivery_days_max, "pdp_url": values.get("url") or "",
-        "image_url": "", "specifications": {}, "customer_reviews_summary": "",
-        "is_honeypot": False, "is_phantom_stock": False,
-        "observation_id": price.observation_id, "observed_at": price.observed_at.isoformat(),
-        "source_id": price.provenance.source_id, "evidence_uri": price.provenance.evidence_uri,
+        "unit_measure": "count",
+        "stock_status": availability.state.value,
+        "fulfillment_latency_days": availability.delivery_days_max,
+        "pdp_url": values.get("url") or "",
+        "image_url": "",
+        "specifications": {},
+        "customer_reviews_summary": "",
+        "is_honeypot": False,
+        "is_phantom_stock": False,
+        "observation_id": price.observation_id,
+        "observed_at": price.observed_at.isoformat(),
+        "source_id": price.provenance.source_id,
+        "evidence_uri": price.provenance.evidence_uri,
     }
 
 

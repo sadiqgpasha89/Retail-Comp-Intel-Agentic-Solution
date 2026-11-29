@@ -43,7 +43,8 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
     indexed_count = state.publish_catalog(int_raw, comp_raw, build_graph=True)
 
     rec_summary = recommendation_engine.generate_recommendations(
-        int_raw, comp_raw, fx=state.fx_rates(), economics=state.economics)
+        int_raw, comp_raw, fx=state.fx_rates(), economics=state.economics
+    )
 
     return {
         "status": "SUCCESS",

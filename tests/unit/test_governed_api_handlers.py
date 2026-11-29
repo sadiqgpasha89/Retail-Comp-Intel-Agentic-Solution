@@ -19,10 +19,27 @@ from retail_intel.domain.sources import CompetitorSource, SourcePolicy, SourceTy
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
 INTERNAL = [
-    {"sku": "INT-1", "title": "Widget", "brand": "B", "category": "Home", "current_price": 100.0,
-     "cost_of_goods": 60.0, "inventory_units": 10, "gtin": "0", "stock_status": "IN_STOCK"},
-    {"sku": "INT-NOCOGS", "title": "Gadget", "brand": "B", "category": "Home", "current_price": 50.0,
-     "inventory_units": 10, "gtin": "1", "stock_status": "IN_STOCK"},
+    {
+        "sku": "INT-1",
+        "title": "Widget",
+        "brand": "B",
+        "category": "Home",
+        "current_price": 100.0,
+        "cost_of_goods": 60.0,
+        "inventory_units": 10,
+        "gtin": "0",
+        "stock_status": "IN_STOCK",
+    },
+    {
+        "sku": "INT-NOCOGS",
+        "title": "Gadget",
+        "brand": "B",
+        "category": "Home",
+        "current_price": 50.0,
+        "inventory_units": 10,
+        "gtin": "1",
+        "stock_status": "IN_STOCK",
+    },
 ]
 
 
@@ -31,8 +48,9 @@ def request_obj():
     state = ApplicationState()
     state.internal_raw_list = INTERNAL
     # Approval of a price move re-reads the competitor listing behind it.
-    state.competitor_raw_dict = {"C-1": {"competitor_sku": "C-1", "scraped_base_price": 80.0, "currency": "USD",
-                                         "stock_status": "IN_STOCK"}}
+    state.competitor_raw_dict = {
+        "C-1": {"competitor_sku": "C-1", "scraped_base_price": 80.0, "currency": "USD", "stock_status": "IN_STOCK"}
+    }
     return SimpleNamespace(state=SimpleNamespace(app_state=state)), state
 
 
@@ -45,12 +63,29 @@ VIEWER, ANALYST, MANAGER = _as("x", "viewer"), _as("ana", "analyst"), _as("pm", 
 
 def _action(sku="INT-1", price=70.0, action_type="AUTO_REPRICE_VOLUME_DEFENSE"):
     return recs.MerchandisingAction(
-        recommendation_id="REC-0001", action_type=action_type, urgency="HIGH", category="Home",
-        internal_sku=sku, internal_title="t", competitor_id="c", competitor_name="C", competitor_sku="C-1",
-        internal_price=100.0, competitor_price=price, price_gap_pct=-30.0, category_price_index=1.0, cogs=60.0,
-        current_gross_margin_pct=40.0, recommended_price=price, projected_margin_pct=10.0,
+        recommendation_id="REC-0001",
+        action_type=action_type,
+        urgency="HIGH",
+        category="Home",
+        internal_sku=sku,
+        internal_title="t",
+        competitor_id="c",
+        competitor_name="C",
+        competitor_sku="C-1",
+        internal_price=100.0,
+        competitor_price=price,
+        price_gap_pct=-30.0,
+        category_price_index=1.0,
+        cogs=60.0,
+        current_gross_margin_pct=40.0,
+        recommended_price=price,
+        projected_margin_pct=10.0,
         estimate_gap=InsufficientInputs(missing=["weekly_units"]),
-        executive_directive="d", strategic_rationale="r", action_steps=[], guardrails="g")
+        executive_directive="d",
+        strategic_rationale="r",
+        action_steps=[],
+        guardrails="g",
+    )
 
 
 async def test_registration_is_idempotent_and_has_stable_ids(request_obj):
@@ -85,7 +120,7 @@ async def test_approval_requires_role_and_passes_policy(request_obj):
 
 async def test_margin_floor_blocks_approval(request_obj):
     req, state = request_obj
-    a = _action(price=61.0)          # 1.6% margin on a 60 cost: below the 10% floor
+    a = _action(price=61.0)  # 1.6% margin on a 60 cost: below the 10% floor
     recs._register(state, [a])
     body = recs.DecisionRequest()
     await recs.review_recommendation(a.workflow_id, body, req, principal=ANALYST)
@@ -115,12 +150,13 @@ async def test_execute_is_dry_run_and_real_writes_are_refused(request_obj):
     await recs.review_recommendation(a.workflow_id, body, req, principal=ANALYST)
     await recs.approve_recommendation(a.workflow_id, body, req, principal=MANAGER)
     dry = await recs.execute_recommendation(
-        a.workflow_id, recs.ExecuteRequest(idempotency_key="key-12345678"), req, principal=MANAGER)
+        a.workflow_id, recs.ExecuteRequest(idempotency_key="key-12345678"), req, principal=MANAGER
+    )
     assert dry["dry_run"] is True
     with pytest.raises(HTTPException) as e:
         await recs.execute_recommendation(
-            a.workflow_id, recs.ExecuteRequest(idempotency_key="key-87654321", dry_run=False), req,
-            principal=MANAGER)
+            a.workflow_id, recs.ExecuteRequest(idempotency_key="key-87654321", dry_run=False), req, principal=MANAGER
+        )
     assert e.value.status_code == 409
     assert state.workflow.get(a.workflow_id).status.value == "APPROVED"
 
@@ -140,15 +176,19 @@ class _Body:
         return self._p
 
 
-CSV = (b"competitor_sku,title,price,currency,availability\n"
-       b"C-1,Widget,19.99,USD,in stock\n"
-       b"C-2,Broken,-5,USD,in stock\n")
+CSV = b"competitor_sku,title,price,currency,availability\nC-1,Widget,19.99,USD,in stock\nC-2,Broken,-5,USD,in stock\n"
 
 
 async def test_import_requires_a_permitted_source_and_reports_rejections(request_obj):
     req, state = request_obj
-    src = CompetitorSource(source_id="s1", competitor_id="c1", merchant="M", country="US", currency="USD",
-                           source_type=SourceType.MANUAL_UPLOAD)           # permission NOT established
+    src = CompetitorSource(
+        source_id="s1",
+        competitor_id="c1",
+        merchant="M",
+        country="US",
+        currency="USD",
+        source_type=SourceType.MANUAL_UPLOAD,
+    )  # permission NOT established
     state.source_registry.upsert(src)
     with pytest.raises(HTTPException) as e:
         await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv", principal=ANALYST)
@@ -160,10 +200,11 @@ async def test_import_requires_a_permitted_source_and_reports_rejections(request
     assert out.rows_total == 2 and len(out.rejected) == 1 and out.observations_stored >= 1
 
     again = await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv", principal=ANALYST)
-    assert again.observations_stored == 0 and again.observations_duplicate >= 1     # idempotent re-import
+    assert again.observations_stored == 0 and again.observations_duplicate >= 1  # idempotent re-import
 
-    hist = await gov.observation_history(req, kind="price", listing_id="C-1", competitor_id=None, region=None,
-                                         as_of=None, include_quarantined=False)
+    hist = await gov.observation_history(
+        req, kind="price", listing_id="C-1", competitor_id=None, region=None, as_of=None, include_quarantined=False
+    )
     assert len(hist) == 1
     # the raw upload is retained as content-addressed evidence and referenced from provenance
     uri = hist[0]["provenance"]["evidence_uri"]

@@ -22,6 +22,7 @@ class ModelArtifact(BaseModel):
 
 class ModelRegistry:
     """Enterprise MLOps Model Registry."""
+
     def __init__(self):
         self._artifacts: Dict[str, ModelArtifact] = {
             "bi_encoder": ModelArtifact(

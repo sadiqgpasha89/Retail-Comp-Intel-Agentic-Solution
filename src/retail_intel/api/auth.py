@@ -150,6 +150,7 @@ def authenticate(request: Request) -> Principal:
 
 def require(roles: Collection[str]):
     """Builds a route dependency that admits only the given roles."""
+
     def check(principal: Principal = Depends(authenticate)) -> Principal:
         if principal.role not in roles:
             raise HTTPException(status_code=403, detail=f"Role '{principal.role}' is not allowed to do this")

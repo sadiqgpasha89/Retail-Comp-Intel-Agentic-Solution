@@ -75,31 +75,35 @@ class SupervisorAgent:
             "Arbitrate borderline entity equivalence & inspect OEM patents",
             "Evaluate causal economic intent & the margin floor",
         ]
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="PLAN",
-            agent="Supervisor",
-            action="Decompose ambiguous SKU resolution into verifiable sub-tasks",
-            details={"sub_tasks": sub_tasks, "step_budget": settings.agent_step_budget},
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="PLAN",
+                agent="Supervisor",
+                action="Decompose ambiguous SKU resolution into verifiable sub-tasks",
+                details={"sub_tasks": sub_tasks, "step_budget": settings.agent_step_budget},
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         # Step 2: EXECUTE — Promo Agent
         t0 = time.time()
         step_idx += 1
         promo_res: PromoDissectionResult = await self.promo.dissect_promotions(competitor_rec)
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="EXECUTE",
-            agent="PromoAgent",
-            action="Apply eligible offers to the observed price",
-            details={
-                "effective_price": promo_res.final_effective_price,
-                "mechanic": promo_res.promotional_mechanic,
-                "requires_map_review": promo_res.requires_map_review,
-            },
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="EXECUTE",
+                agent="PromoAgent",
+                action="Apply eligible offers to the observed price",
+                details={
+                    "effective_price": promo_res.final_effective_price,
+                    "mechanic": promo_res.promotional_mechanic,
+                    "requires_map_review": promo_res.requires_map_review,
+                },
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         # Step 3: EXECUTE — Matcher Agent
         t0 = time.time()
@@ -107,35 +111,39 @@ class SupervisorAgent:
         matcher_res: MatcherResolution = await self.matcher.arbitrate_match(
             competitor_rec, candidate_internal_rec, initial_tau
         )
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="EXECUTE",
-            agent="MatcherAgent",
-            action="Arbitrate SKU equivalence using tools & Knowledge Graph",
-            details={
-                "match_type": matcher_res.match_type,
-                "confidence": matcher_res.confidence,
-                "tools": matcher_res.tools_executed,
-            },
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="EXECUTE",
+                agent="MatcherAgent",
+                action="Arbitrate SKU equivalence using tools & Knowledge Graph",
+                details={
+                    "match_type": matcher_res.match_type,
+                    "confidence": matcher_res.confidence,
+                    "tools": matcher_res.tools_executed,
+                },
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         # Step 4: REFLECT Phase
         t0 = time.time()
         step_idx += 1
         reflection_applied = matcher_res.reflection_applied
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="REFLECT",
-            agent="ReflectionGuard",
-            action="Audit evidence consistency against 4-Tier Hierarchy of Truth",
-            details={
-                "hierarchy_applied": "Tier 1 Review Imagery > Tier 4 Title" if reflection_applied else "Consistent",
-                "correction_applied": reflection_applied,
-                "audit_notes": matcher_res.reasoning,
-            },
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="REFLECT",
+                agent="ReflectionGuard",
+                action="Audit evidence consistency against 4-Tier Hierarchy of Truth",
+                details={
+                    "hierarchy_applied": "Tier 1 Review Imagery > Tier 4 Title" if reflection_applied else "Consistent",
+                    "correction_applied": reflection_applied,
+                    "audit_notes": matcher_res.reasoning,
+                },
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         # Step 5: EXECUTE — Strategy Agent
         t0 = time.time()
@@ -143,18 +151,20 @@ class SupervisorAgent:
         strat_res: StrategicHypothesis = await self.strategy.evaluate_strategy(
             competitor_rec, candidate_internal_rec, internal_cogs=internal_cogs
         )
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="EXECUTE",
-            agent="StrategyAgent",
-            action="Synthesize causal hypothesis and check the cost and margin floor",
-            details={
-                "causal_intent": strat_res.causal_intent,
-                "recommended_action": strat_res.recommended_action,
-                "price_gap_per_unit": strat_res.price_gap_per_unit_usd,
-            },
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="EXECUTE",
+                agent="StrategyAgent",
+                action="Synthesize causal hypothesis and check the cost and margin floor",
+                details={
+                    "causal_intent": strat_res.causal_intent,
+                    "recommended_action": strat_res.recommended_action,
+                    "price_gap_per_unit": strat_res.price_gap_per_unit_usd,
+                },
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         # Step 6: REPORT Phase
         t0 = time.time()
@@ -174,14 +184,16 @@ class SupervisorAgent:
         else:
             verdict = "DIRECT_SUBSTITUTE"
 
-        logs.append(AgentStepLog(
-            step_number=step_idx,
-            phase="REPORT",
-            agent="Supervisor",
-            action="Synthesize structured intelligence payload & audit rationale",
-            details={"verdict": verdict, "plan_optimality": plan_optimality},
-            duration_ms=round((time.time() - t0) * 1000, 2),
-        ))
+        logs.append(
+            AgentStepLog(
+                step_number=step_idx,
+                phase="REPORT",
+                agent="Supervisor",
+                action="Synthesize structured intelligence payload & audit rationale",
+                details={"verdict": verdict, "plan_optimality": plan_optimality},
+                duration_ms=round((time.time() - t0) * 1000, 2),
+            )
+        )
 
         summary = (
             f"Autonomous arbitration determined {competitor_rec.sku} is '{verdict}' "

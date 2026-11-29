@@ -39,12 +39,16 @@ def main():
 
     report = asyncio.run(_run_live(runner, benchmarks))
     print(json.dumps(report.model_dump(), indent=2))
-    print(f"\nAccuracy (live pipeline, demo data): {report.accuracy * 100:.1f}% "
-          f"({report.passed_count}/{report.total_benchmarks})")
+    print(
+        f"\nAccuracy (live pipeline, demo data): {report.accuracy * 100:.1f}% "
+        f"({report.passed_count}/{report.total_benchmarks})"
+    )
     for row in report.detailed_results:
         if not row["passed"]:
-            print(f"  MISS {row['competitor_sku']}: expected {row['expected_class']} -> "
-                  f"{row['expected_target']}, got {row['actual_class']} -> {row['actual_target']}")
+            print(
+                f"  MISS {row['competitor_sku']}: expected {row['expected_class']} -> "
+                f"{row['expected_target']}, got {row['actual_class']} -> {row['actual_target']}"
+            )
     sys.exit(0 if report.failed_count == 0 else 2)
 
 

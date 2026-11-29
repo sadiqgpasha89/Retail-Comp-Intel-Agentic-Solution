@@ -27,12 +27,23 @@ class Server:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        env = dict(os.environ, AUTH_MODE="demo", APP_ENV="development", TENANT_ID="demo",
-                   ADDITIONAL_TENANT_IDS="", OBSERVATION_DB_PATH=str(database),
-                   LOCAL_STORAGE_DIR=str(database.parent / "payloads"), PYTHONPATH=str(ROOT / "src"))
+        env = dict(
+            os.environ,
+            AUTH_MODE="demo",
+            APP_ENV="development",
+            TENANT_ID="demo",
+            ADDITIONAL_TENANT_IDS="",
+            OBSERVATION_DB_PATH=str(database),
+            LOCAL_STORAGE_DIR=str(database.parent / "payloads"),
+            PYTHONPATH=str(ROOT / "src"),
+        )
         self.process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "retail_intel.api.main:app", "--port", str(port)],
-            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cwd=ROOT,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         self.http = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60, trust_env=False)
         deadline = time.time() + 60
         while time.time() < deadline and self.process.poll() is None:
@@ -74,8 +85,13 @@ def start(tmp_path):
 
 def _source(source_id):
     return CompetitorSource(
-        source_id=source_id, competitor_id="c1", merchant="M", country="US", currency="USD",
-        source_type=SourceType.MANUAL_UPLOAD, policy=SourcePolicy(permitted=True, basis="contract"),
+        source_id=source_id,
+        competitor_id="c1",
+        merchant="M",
+        country="US",
+        currency="USD",
+        source_type=SourceType.MANUAL_UPLOAD,
+        policy=SourcePolicy(permitted=True, basis="contract"),
     ).model_dump(mode="json")
 
 
@@ -132,9 +148,12 @@ def test_concurrent_writes_from_two_processes_stay_consistent(start):
     servers = [start(), start()]
     ids = [f"s{i}" for i in range(40)]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(
-            lambda pair: servers[pair[0] % 2].http.put(f"/api/v1/sources/{pair[1]}", json=_source(pair[1])),
-            enumerate(ids)))
+        results = list(
+            pool.map(
+                lambda pair: servers[pair[0] % 2].http.put(f"/api/v1/sources/{pair[1]}", json=_source(pair[1])),
+                enumerate(ids),
+            )
+        )
     assert {r.status_code for r in results} == {200}
     assert len(servers[0].get("/sources")) == 40
     assert servers[1].get("/audit/verify") == {"intact": True, "events": 40}
@@ -143,8 +162,11 @@ def test_concurrent_writes_from_two_processes_stay_consistent(start):
     actions = servers[0].get("/recommendations")["top_actions"]
     for action in actions:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            codes = sorted(pool.map(
-                lambda s: s.post(f"/recommendations/{action['workflow_id']}/review", json={}).status_code, servers))
+            codes = sorted(
+                pool.map(
+                    lambda s: s.post(f"/recommendations/{action['workflow_id']}/review", json={}).status_code, servers
+                )
+            )
         assert codes == [200, 409]
     assert servers[1].get("/audit/verify")["intact"] is True
 
@@ -194,8 +216,13 @@ def test_processes_can_open_a_new_database_at_the_same_time(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
     start_at = str(time.time() + 3)  # all processes open each database at the same moment
     processes = [
-        subprocess.Popen([sys.executable, "-c", script, str(tmp_path), start_at], cwd=ROOT, env=env,
-                         stderr=subprocess.PIPE, text=True)
+        subprocess.Popen(
+            [sys.executable, "-c", script, str(tmp_path), start_at],
+            cwd=ROOT,
+            env=env,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         for _ in range(6)
     ]
     errors = [p.communicate(timeout=120)[1] for p in processes]
@@ -216,8 +243,14 @@ def test_backup_script_makes_a_restorable_copy(tmp_path):
     store = ObservationStore(str(database))
     store.documents("source", CompetitorSource)["s1"] = CompetitorSource(**_source("s1"))
     env = dict(os.environ, OBSERVATION_DB_PATH=str(database), TENANT_ID="demo", ADDITIONAL_TENANT_IDS="")
-    run = subprocess.run([sys.executable, "scripts/backup_db.py", str(tmp_path / "backups")],
-                         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+    run = subprocess.run(
+        [sys.executable, "scripts/backup_db.py", str(tmp_path / "backups")],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert run.returncode == 0, run.stderr
     [copy] = (tmp_path / "backups").glob("*/state.sqlite3")
     assert list(ObservationStore(str(copy)).documents("source", CompetitorSource)) == ["s1"]

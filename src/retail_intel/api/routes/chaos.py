@@ -34,8 +34,12 @@ async def get_chaos_status(request: Request):
     """Returns current active synthetic attack simulations and self-healing telemetry."""
     state = get_app_state(request)
     active_chaos_events = state.chaos_events
-    quarantined = state.ingestion_pipeline.honeypots_intercepted + (1 if any(e["type"] == "HONEYPOT_PRICE_COLLAPSE" for e in active_chaos_events) else 0)
-    phantoms = state.ingestion_pipeline.phantoms_intercepted + (1 if any(e["type"] == "PHANTOM_INVENTORY_SURGE" for e in active_chaos_events) else 0)
+    quarantined = state.ingestion_pipeline.honeypots_intercepted + (
+        1 if any(e["type"] == "HONEYPOT_PRICE_COLLAPSE" for e in active_chaos_events) else 0
+    )
+    phantoms = state.ingestion_pipeline.phantoms_intercepted + (
+        1 if any(e["type"] == "PHANTOM_INVENTORY_SURGE" for e in active_chaos_events) else 0
+    )
     total_anomalies = quarantined + phantoms + len(active_chaos_events)
 
     return ChaosStatusResponse(
@@ -57,7 +61,7 @@ async def inject_chaos_event(req: ChaosInjectionRequest, request: Request):
     eff_intensity = req.magnitude if req.magnitude is not None else req.intensity
 
     event = {
-        "id": f"CHAOS-{len(active_chaos_events)+1:03d}",
+        "id": f"CHAOS-{len(active_chaos_events) + 1:03d}",
         "type": req.attack_type,
         "category": req.target_category,
         "intensity": eff_intensity,

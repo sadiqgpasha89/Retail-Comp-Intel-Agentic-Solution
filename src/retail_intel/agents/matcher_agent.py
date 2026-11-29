@@ -48,15 +48,18 @@ class MatcherAgent:
         candidate_internal_rec = prepare(candidate_internal_rec)
         rules = self._apply_rules(competitor_rec, candidate_internal_rec, initial_tau)
         proposal, call = await self.arbiter.propose(
-            competitor_rec, candidate_internal_rec, initial_tau, rules.match_type)
+            competitor_rec, candidate_internal_rec, initial_tau, rules.match_type
+        )
         if proposal is None:
             return rules.model_copy(update={"llm": call})
-        return rules.model_copy(update={
-            "llm": call,
-            "match_type": proposal.verdict,
-            "confidence": min(initial_tau, proposal.confidence),  # a model never raises the evidence score
-            "reasoning": f"Model proposal: {clean_text(proposal.reasoning)}",
-        })
+        return rules.model_copy(
+            update={
+                "llm": call,
+                "match_type": proposal.verdict,
+                "confidence": min(initial_tau, proposal.confidence),  # a model never raises the evidence score
+                "reasoning": f"Model proposal: {clean_text(proposal.reasoning)}",
+            }
+        )
 
     def _apply_rules(
         self,
@@ -68,10 +71,9 @@ class MatcherAgent:
         tools_executed = []
 
         # 1. Check for shared OEM Factory via Knowledge Graph
-        oem_id = (
-            competitor_rec.normalized_attributes.get("oem_factory_id")
-            or competitor_rec.raw_payload_ref.get("specifications", {}).get("oem_factory_id")
-        )
+        oem_id = competitor_rec.normalized_attributes.get("oem_factory_id") or competitor_rec.raw_payload_ref.get(
+            "specifications", {}
+        ).get("oem_factory_id")
         shared_oem_found = False
         if oem_id:
             tools_executed.append("query_retail_knowledge_graph")
@@ -89,8 +91,10 @@ class MatcherAgent:
         if "pack" in competitor_rec.title_clean.lower() or "2026" in competitor_rec.title_clean.lower():
             tools_executed.append("ocr_nutrition_or_specs_panel")
             ocr_result = self.tools.call(
-                "matcher", "ocr_nutrition_or_specs_panel",
-                image_url=competitor_rec.image_url, title=competitor_rec.title_clean,
+                "matcher",
+                "ocr_nutrition_or_specs_panel",
+                image_url=competitor_rec.image_url,
+                title=competitor_rec.title_clean,
             )
 
         # 3. Apply Reflection & Self-Correction

@@ -27,7 +27,8 @@ async def test_gemini_returns_a_proposal_in_the_required_shape(sample_competitor
     internal = next(i for i in sample_internal_items if i["sku"] == "INT-EL-002")
     agent = MatcherAgent(ToolRegistry(), llm_provider=get_llm_provider())
     result = await agent.arbitrate_match(
-        normalizer.normalize_competitor_payload(competitor), normalizer.normalize_internal_product(internal), 0.8)
+        normalizer.normalize_competitor_payload(competitor), normalizer.normalize_internal_product(internal), 0.8
+    )
     # "unsupported_proposal" also proves a well-formed answer: the policy refused its verdict
     assert result.llm.status in ("used", "unsupported_proposal"), result.llm
     assert result.confidence <= 0.8

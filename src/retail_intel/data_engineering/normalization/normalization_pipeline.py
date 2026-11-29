@@ -9,7 +9,11 @@ from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPayload
 from retail_intel.domain.availability import Availability
 from retail_intel.domain.listing_price import (
-    CATALOG_CURRENCY, PriceQuote, QuoteRequest, listing_availability, quote_listing,
+    CATALOG_CURRENCY,
+    PriceQuote,
+    QuoteRequest,
+    listing_availability,
+    quote_listing,
 )
 from retail_intel.domain.pricing import FxRates
 
@@ -18,6 +22,7 @@ logger = get_logger("data_engineering.normalization")
 
 class NormalizedProductRecord(BaseModel):
     """Cleaned, validated, and normalized product record aligned to enterprise ontology."""
+
     source_type: str = "competitor"  # "internal" or "competitor"
     source_id: str
     sku: str
@@ -47,18 +52,23 @@ class NormalizedProductRecord(BaseModel):
     def _complete(self) -> "NormalizedProductRecord":
         """A record built from plain fields gets its quote and availability from the same functions."""
         if self.price is None:
-            self.price = quote_listing({"scraped_base_price": self.effective_price, "pack_size": self.pack_size,
-                                        "currency": CATALOG_CURRENCY})
+            self.price = quote_listing(
+                {"scraped_base_price": self.effective_price, "pack_size": self.pack_size, "currency": CATALOG_CURRENCY}
+            )
         if self.availability is None:
             self.availability = listing_availability(
-                {"stock_status": self.stock_status, "fulfillment_latency_days": self.fulfillment_latency_days})
+                {"stock_status": self.stock_status, "fulfillment_latency_days": self.fulfillment_latency_days}
+            )
         return self
 
 
 def _price_fields(quote: PriceQuote) -> Dict[str, Any]:
     amount, item = quote.effective_price, quote.per_item_price
-    return {"price": quote, "effective_price": None if amount is None else float(amount),
-            "unit_price": None if item is None else float(item)}
+    return {
+        "price": quote,
+        "effective_price": None if amount is None else float(amount),
+        "unit_price": None if item is None else float(item),
+    }
 
 
 class NormalizationPipeline:
@@ -185,11 +195,16 @@ class NormalizationPipeline:
         gpc_name = raw_item.get("category", "General Internal Category")
 
         pack_size = max(1, raw_item.get("pack_size", 1))
-        priced = {**raw_item, "current_price": raw_item.get("current_price", raw_item.get("msrp")),
-                  "pack_size": pack_size, "offers": raw_item.get("offers") or []}
+        priced = {
+            **raw_item,
+            "current_price": raw_item.get("current_price", raw_item.get("msrp")),
+            "pack_size": pack_size,
+            "offers": raw_item.get("offers") or [],
+        }
         quote = quote_listing(priced, price_field="current_price", fx=self._fx_provider())
-        availability = listing_availability({"stock_status": raw_item.get("stock_status"),
-                                             "fulfillment_latency_days": 1})
+        availability = listing_availability(
+            {"stock_status": raw_item.get("stock_status"), "fulfillment_latency_days": 1}
+        )
 
         norm_specs = self.normalize_attributes(raw_item.get("attributes", {}), raw_item.get("title", ""))
 

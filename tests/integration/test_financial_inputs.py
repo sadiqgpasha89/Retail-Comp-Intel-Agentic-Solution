@@ -7,19 +7,47 @@ import pytest
 pytestmark = pytest.mark.integration
 
 OURS = {
-    "sku": "INT-1", "gtin": "", "title": "Acme Phone X 128GB", "brand": "Acme", "gpc_category": "99999999",
-    "canonical_category": "Phones", "current_price": 100.0, "cost_of_goods": 40.0, "unit_measure": "count",
-    "pack_size": 1, "specifications": {},
+    "sku": "INT-1",
+    "gtin": "",
+    "title": "Acme Phone X 128GB",
+    "brand": "Acme",
+    "gpc_category": "99999999",
+    "canonical_category": "Phones",
+    "current_price": 100.0,
+    "cost_of_goods": 40.0,
+    "unit_measure": "count",
+    "pack_size": 1,
+    "specifications": {},
 }
 THEIRS = {
-    "competitor_id": "C", "competitor_name": "Comp", "competitor_sku": "COMP-1", "target_internal_sku": "INT-1",
-    "gtin": "", "title": OURS["title"], "brand": "Acme", "raw_category": "Phones", "scraped_base_price": 80.0,
-    "currency": "USD", "unit_measure": "count", "pack_size": 1, "stock_status": "IN_STOCK",
-    "fulfillment_latency_days": 1, "pdp_url": "https://c.example/p", "image_url": "", "specifications": {},
+    "competitor_id": "C",
+    "competitor_name": "Comp",
+    "competitor_sku": "COMP-1",
+    "target_internal_sku": "INT-1",
+    "gtin": "",
+    "title": OURS["title"],
+    "brand": "Acme",
+    "raw_category": "Phones",
+    "scraped_base_price": 80.0,
+    "currency": "USD",
+    "unit_measure": "count",
+    "pack_size": 1,
+    "stock_status": "IN_STOCK",
+    "fulfillment_latency_days": 1,
+    "pdp_url": "https://c.example/p",
+    "image_url": "",
+    "specifications": {},
 }
 INPUT_NAMES = ["unit_cost", "weekly_units", "elasticity_low", "elasticity_expected", "elasticity_high"]
-REMOVED = ("gross_margin_protected", "revenue_at_risk", "revenue_uplift", "margin_destruction",
-           "financial_impact", "protected_margin", "margin_protected")
+REMOVED = (
+    "gross_margin_protected",
+    "revenue_at_risk",
+    "revenue_uplift",
+    "margin_destruction",
+    "financial_impact",
+    "protected_margin",
+    "margin_protected",
+)
 
 
 def _days_ago(days):
@@ -27,9 +55,17 @@ def _days_ago(days):
 
 
 def _inputs(**changes):
-    return {"period_start": _days_ago(35), "period_end": _days_ago(7), "source": "ERP sales export",
-            "unit_cost": "50", "weekly_units": "100", "elasticity_low": "-1", "elasticity_expected": "-2",
-            "elasticity_high": "-3", **changes}
+    return {
+        "period_start": _days_ago(35),
+        "period_end": _days_ago(7),
+        "source": "ERP sales export",
+        "unit_cost": "50",
+        "weekly_units": "100",
+        "elasticity_low": "-1",
+        "elasticity_expected": "-2",
+        "elasticity_high": "-3",
+        **changes,
+    }
 
 
 def _load(client, ours=None, drop=(), **theirs):
@@ -81,7 +117,10 @@ def test_supplied_inputs_give_a_reproducible_range_with_provenance(test_client):
     assert estimate == second["estimate"] and first["workflow_id"] == second["workflow_id"]
     # Price 100 -> 80, cost 50, 100 units: base margin 5000; units 120/140/160 at margin 30.
     assert [float(estimate[k]) for k in ("margin_delta_low", "margin_delta_expected", "margin_delta_high")] == [
-        -1400.0, -800.0, -200.0]
+        -1400.0,
+        -800.0,
+        -200.0,
+    ]
     assert estimate["basis"] == "MODELLED_ESTIMATE" and estimate["assumptions"]
     provenance = estimate["provenance"]
     assert provenance["source"] == "ERP sales export" and provenance["evidence_ref"] == record["evidence_ref"]
@@ -108,10 +147,18 @@ def test_outdated_inputs_are_not_used(test_client):
     assert action["cogs"] == 40.0  # the outdated cost does not apply either
 
 
-@pytest.mark.parametrize("changes", [
-    {"period_end": _days_ago(-3)}, {"period_start": _days_ago(1), "period_end": _days_ago(5)},
-    {"source": ""}, {"weekly_units": "-1"}, {"unit_cost": "NaN"}, {"elasticity_expected": "-9"}, {"margin": 1},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"period_end": _days_ago(-3)},
+        {"period_start": _days_ago(1), "period_end": _days_ago(5)},
+        {"source": ""},
+        {"weekly_units": "-1"},
+        {"unit_cost": "NaN"},
+        {"elasticity_expected": "-9"},
+        {"margin": 1},
+    ],
+)
 def test_unusable_inputs_are_refused(test_client, changes):
     _load(test_client)
     assert test_client.put("/api/v1/economics/INT-1", json=_inputs(**changes)).status_code == 422
@@ -126,8 +173,9 @@ def test_without_a_cost_nothing_is_derived_from_the_price(test_client):
     action = _action(test_client)
     assert action["action_type"] == "VERIFY_BEFORE_PRICING" and "cost is unknown" in action["strategic_rationale"]
     assert (action["cogs"], action["current_gross_margin_pct"], action["projected_margin_pct"]) == (None, None, None)
-    data = test_client.post("/api/v1/intelligence/analyze",
-                            json={"competitor_sku": "COMP-1", "force_agentic": True}).json()
+    data = test_client.post(
+        "/api/v1/intelligence/analyze", json={"competitor_sku": "COMP-1", "force_agentic": True}
+    ).json()
     strategy = (data["agentic_intelligence"] or {}).get("strategy")
     assert strategy and strategy["causal_intent"] == "COST_UNKNOWN" and strategy["unit_cost_usd"] is None
     assert strategy["recommended_action"] == "ESCALATE_HITL"
@@ -139,8 +187,9 @@ def test_strategy_and_approval_use_the_same_cost_and_floor(test_client, cost, st
     _supply(test_client)
     action = _action(test_client)
     _supply(test_client, unit_cost=cost)  # approval reads the cost that applies now
-    data = test_client.post("/api/v1/intelligence/analyze",
-                            json={"competitor_sku": "COMP-1", "force_agentic": True}).json()
+    data = test_client.post(
+        "/api/v1/intelligence/analyze", json={"competitor_sku": "COMP-1", "force_agentic": True}
+    ).json()
     strategy = data["agentic_intelligence"]["strategy"]
     assert (strategy["unit_cost_usd"], strategy["recommended_action"]) == (float(cost), strategy_action)
     res = _review(test_client, action["workflow_id"])
@@ -157,18 +206,26 @@ def test_a_configured_floor_binds_both_the_engine_and_approval(test_client):
 def test_no_map_flag_without_a_supplied_map(test_client):
     _load(test_client, scraped_base_price=97.0)
     assert "ENFORCE_MAP_POLICY" not in [
-        a["action_type"] for a in test_client.get("/api/v1/recommendations").json()["top_actions"]]
+        a["action_type"] for a in test_client.get("/api/v1/recommendations").json()["top_actions"]
+    ]
     _load(test_client, ours={"map_price": 99.0}, scraped_base_price=97.0)
     assert _action(test_client)["action_type"] == "ENFORCE_MAP_POLICY"
 
 
 def test_no_response_carries_the_old_money_fields(test_client):
-    paths = [("get", "/api/v1/recommendations"), ("get", "/api/v1/recommendations/summary"),
-             ("get", "/api/v1/metrics"), ("post", "/api/v1/pipelines/run-full-lifecycle")]
+    paths = [
+        ("get", "/api/v1/recommendations"),
+        ("get", "/api/v1/recommendations/summary"),
+        ("get", "/api/v1/metrics"),
+        ("post", "/api/v1/pipelines/run-full-lifecycle"),
+    ]
     test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "ZEN-TV-65-OLED"})
     bodies = [getattr(test_client, method)(path).text for method, path in paths]
     bodies.append(test_client.post("/api/v1/recommendations/orchestrate", json={}).text)
-    bodies.append(test_client.post("/api/v1/intelligence/analyze",
-                                   json={"competitor_sku": "ZEN-TV-65-OLED", "force_agentic": True}).text)
+    bodies.append(
+        test_client.post(
+            "/api/v1/intelligence/analyze", json={"competitor_sku": "ZEN-TV-65-OLED", "force_agentic": True}
+        ).text
+    )
     for body in bodies:
         assert not [name for name in REMOVED if name in body]

@@ -11,7 +11,9 @@ logger = get_logger("api.routes.metrics")
 router = APIRouter(prefix="/api/v1/metrics", tags=["metrics"])
 
 
-@router.get("", response_model=Comprehensive5PlaneMetrics, response_model_exclude_none=True, dependencies=[Depends(can_read)])
+@router.get(
+    "", response_model=Comprehensive5PlaneMetrics, response_model_exclude_none=True, dependencies=[Depends(can_read)]
+)
 async def get_metrics(request: Request):
     """Returns real-time aggregated metrics across Business, Agentic, RAG, ML, and System planes."""
     state = get_app_state(request)

@@ -1,6 +1,5 @@
 """Knowledge Graph controller: export visual property graph subgraph."""
 
-
 from fastapi import APIRouter, Depends, Request
 
 from retail_intel.core.logging import get_logger

@@ -1,10 +1,17 @@
 """Acceptance scenario 6: unknown, unavailable and long-lead-time stay distinct; phantom stock is only a hypothesis."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from retail_intel.domain.availability import (AvailabilitySample, AvailabilityState, ChangeKind, classify_availability,
-                                               detect_availability_change, phantom_inventory_hypothesis)
+from retail_intel.domain.availability import (
+    AvailabilitySample,
+    AvailabilityState,
+    ChangeKind,
+    classify_availability,
+    detect_availability_change,
+    phantom_inventory_hypothesis,
+)
 
 pytestmark = pytest.mark.unit
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -30,8 +37,12 @@ def test_losing_visibility_is_not_reported_as_a_stock_change():
 
 
 def sample(i, hours, status="in stock", days=60, failed=False):
-    return AvailabilitySample(observation_id=f"o{i}", observed_at=T0 + timedelta(hours=hours),
-                              availability=classify_availability(status, days, days), check_failed=failed)
+    return AvailabilitySample(
+        observation_id=f"o{i}",
+        observed_at=T0 + timedelta(hours=hours),
+        availability=classify_availability(status, days, days),
+        check_failed=failed,
+    )
 
 
 def test_single_scrape_never_yields_a_phantom_hypothesis():
@@ -39,7 +50,7 @@ def test_single_scrape_never_yields_a_phantom_hypothesis():
 
 
 def test_phantom_hypothesis_needs_repeated_contradiction_over_time():
-    assert phantom_inventory_hypothesis([sample(1, 0), sample(2, 0.1)]) is None      # too close together
+    assert phantom_inventory_hypothesis([sample(1, 0), sample(2, 0.1)]) is None  # too close together
     h = phantom_inventory_hypothesis([sample(1, 0), sample(2, 24, failed=True)])
     assert h and h.status == "HYPOTHESIS" and h.label == "POSSIBLE_PHANTOM_INVENTORY"
     assert h.confidence <= 0.7 and len(h.alternatives) >= 3 and h.supporting_observation_ids == ["o1", "o2"]

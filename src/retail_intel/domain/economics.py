@@ -18,14 +18,16 @@ CATALOG_COST_SOURCE = "internal catalog record (no sales period)"
 
 class SkuEconomicsInput(BaseModel):
     """What a person supplies for one SKU, for one sales period."""
+
     model_config = ConfigDict(extra="forbid")
 
     period_start: date
     period_end: date
     source: str = Field(min_length=3, max_length=500, description="Where the figures come from")
     unit_cost: Optional[Decimal] = Field(default=None, ge=0, le=1_000_000_000, description="USD per unit")
-    weekly_units: Optional[Decimal] = Field(default=None, ge=0, le=1_000_000_000,
-                                            description="Average units sold per week in the period")
+    weekly_units: Optional[Decimal] = Field(
+        default=None, ge=0, le=1_000_000_000, description="Average units sold per week in the period"
+    )
     elasticity_low: Optional[Decimal] = Field(default=None, ge=-100, le=100)
     elasticity_expected: Optional[Decimal] = Field(default=None, ge=-100, le=100)
     elasticity_high: Optional[Decimal] = Field(default=None, ge=-100, le=100)
@@ -44,6 +46,7 @@ class SkuEconomicsInput(BaseModel):
 
 class SkuEconomics(SkuEconomicsInput):
     """A stored input with its provenance."""
+
     internal_sku: str
     recorded_by: str
     recorded_at: datetime
@@ -77,8 +80,9 @@ def amount(value: Any) -> Optional[Decimal]:
 def unit_cost(raw: Mapping[str, Any], record: Optional[SkuEconomics], max_age_days: int) -> CostInput:
     """The cost that applies now: the supplied cost of a recent period, else the catalog's, else none."""
     if record is not None and record.unit_cost is not None and record.age_days() <= max_age_days:
-        return CostInput(unit_cost=record.unit_cost,
-                         source=f"{record.source} ({record.period_start} to {record.period_end})")
+        return CostInput(
+            unit_cost=record.unit_cost, source=f"{record.source} ({record.period_start} to {record.period_end})"
+        )
     cost = amount(raw.get("cost_of_goods"))
     return CostInput(unit_cost=cost, source=None if cost is None else CATALOG_COST_SOURCE)
 
