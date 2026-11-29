@@ -255,44 +255,44 @@ function renderRecommendations(data) {
     else if (rec.urgency === 'HIGH') badgeClass = 'badge-high';
     else if (rec.urgency === 'STRATEGIC') badgeClass = 'badge-strategic';
 
-    const stepsHtml = rec.action_steps.map(s => `<li>${s}</li>`).join('');
+    const stepsHtml = rec.action_steps.map(s => `<li>${escapeHtml(s)}</li>`).join('');
 
     card.innerHTML = `
       <div class="rec-header-row">
         <div style="display:flex; gap:8px; align-items:center;">
-          <span class="rec-type-badge ${badgeClass}">${rec.urgency} &bull; ${formatActionName(rec.action_type)}</span>
-          <span class="rec-sku-tag">${rec.internal_sku} &harr; ${rec.competitor_sku}</span>
+          <span class="rec-type-badge ${escapeHtml(badgeClass)}">${escapeHtml(rec.urgency)} &bull; ${escapeHtml(formatActionName(rec.action_type))}</span>
+          <span class="rec-sku-tag">${escapeHtml(rec.internal_sku)} &harr; ${escapeHtml(rec.competitor_sku)}</span>
         </div>
-        <span class="badge badge-info" style="font-size:0.7rem;">PI: ${rec.category_price_index.toFixed(1)}</span>
+        <span class="badge badge-info" style="font-size:0.7rem;">PI: ${escapeHtml(rec.category_price_index.toFixed(1))}</span>
       </div>
 
-      <h3 class="rec-title">${rec.internal_title}</h3>
+      <h3 class="rec-title">${escapeHtml(rec.internal_title)}</h3>
 
       <div class="rec-directive-banner">
-        🎯 <strong>DIRECTIVE:</strong> ${rec.executive_directive}
+        🎯 <strong>DIRECTIVE:</strong> ${escapeHtml(rec.executive_directive)}
       </div>
 
       <div class="rec-financial-matrix">
         <div class="rec-fin-box">
           <span class="rec-fin-label">Internal MSRP</span>
-          <span class="rec-fin-val text-primary">$${rec.internal_price.toFixed(2)}</span>
+          <span class="rec-fin-val text-primary">$${escapeHtml(rec.internal_price.toFixed(2))}</span>
         </div>
         <div class="rec-fin-box">
-          <span class="rec-fin-label">${rec.competitor_name}</span>
-          <span class="rec-fin-val text-amber">$${rec.competitor_price.toFixed(2)} (${rec.price_gap_pct > 0 ? '+' : ''}${rec.price_gap_pct}%)</span>
+          <span class="rec-fin-label">${escapeHtml(rec.competitor_name)}</span>
+          <span class="rec-fin-val text-amber">$${escapeHtml(rec.competitor_price.toFixed(2))} (${escapeHtml(rec.price_gap_pct > 0 ? '+' : '')}${escapeHtml(rec.price_gap_pct)}%)</span>
         </div>
         <div class="rec-fin-box">
           <span class="rec-fin-label">Rec. Price</span>
-          <span class="rec-fin-val text-cyan">$${rec.recommended_price.toFixed(2)}</span>
+          <span class="rec-fin-val text-cyan">$${escapeHtml(rec.recommended_price.toFixed(2))}</span>
         </div>
         <div class="rec-fin-box">
           <span class="rec-fin-label">Proj. Margin</span>
-          <span class="rec-fin-val text-green">${rec.projected_margin_pct === null ? 'Cost unknown' : `${rec.projected_margin_pct}%`}</span>
+          <span class="rec-fin-val text-green">${rec.projected_margin_pct === null ? 'Cost unknown' : `${escapeHtml(rec.projected_margin_pct)}%`}</span>
         </div>
       </div>
       ${renderEstimate(rec)}
 
-      <p class="rec-rationale"><strong>Strategic Rationale:</strong> ${rec.strategic_rationale}</p>
+      <p class="rec-rationale"><strong>Strategic Rationale:</strong> ${escapeHtml(rec.strategic_rationale)}</p>
 
       <div class="rec-steps-box">
         <div class="rec-steps-title">Recommended Merchandising Action Steps:</div>
@@ -302,18 +302,23 @@ function renderRecommendations(data) {
       </div>
 
       <div class="rec-guardrails-tag">
-        🛡️ <strong>Guardrail:</strong> ${rec.guardrails}
+        🛡️ <strong>Guardrail:</strong> ${escapeHtml(rec.guardrails)}
       </div>
 
       <div class="rec-card-actions" style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); gap:8px;">
-        <button class="btn btn-primary btn-xs" onclick="startStreamingAnalysis('${rec.competitor_sku}')">
+        <button class="btn btn-primary btn-xs" data-action="stream">
           ⚡ Audit with Multi-Agents & Stream Thoughts
         </button>
-        <button class="btn btn-secondary btn-xs" id="btn-approve-${rec.workflow_id}" onclick="approveRecommendation('${rec.workflow_id}', '${rec.action_type}', '${rec.internal_sku}', ${rec.recommended_price})">
+        <button class="btn btn-secondary btn-xs" id="btn-approve-${escapeHtml(rec.workflow_id)}" data-action="approve">
           ✅ Approve (policy-checked)
         </button>
       </div>
     `;
+
+    card.querySelector('[data-action="stream"]')
+      .addEventListener('click', () => startStreamingAnalysis(rec.competitor_sku));
+    card.querySelector('[data-action="approve"]')
+      .addEventListener('click', () => approveRecommendation(rec.workflow_id, rec.action_type, rec.internal_sku, rec.recommended_price));
 
     container.appendChild(card);
   });
@@ -480,35 +485,43 @@ function renderCompetitorTable(items) {
       && item.effective_price < item.scraped_base_price;
     const catShort = (item.raw_category || 'General').split('>').slice(-1)[0].trim();
 
+    const strikeHtml = hasDiscount ? `<span class="price-strike">${formatMoney(item.scraped_base_price, price.source_currency)}</span>` : '';
+
     tr.innerHTML = `
       <td>
-        <strong>${item.competitor_name}</strong>
-        <div style="font-size:0.68rem; color:var(--text-muted);">${item.competitor_tier || 'Digital Retailer'}</div>
+        <strong>${escapeHtml(item.competitor_name)}</strong>
+        <div style="font-size:0.68rem; color:var(--text-muted);">${escapeHtml(item.competitor_tier || 'Digital Retailer')}</div>
       </td>
-      <td><span class="sku-code">${item.competitor_sku}</span></td>
-      <td><strong>${item.title}</strong></td>
-      <td><span class="badge badge-info" style="font-size:0.7rem;">${catShort}</span></td>
+      <td><span class="sku-code">${escapeHtml(item.competitor_sku)}</span></td>
+      <td><strong>${escapeHtml(item.title)}</strong></td>
+      <td><span class="badge badge-info" style="font-size:0.7rem;">${escapeHtml(catShort)}</span></td>
       <td>${formatMoney(item.scraped_base_price, price.source_currency)}</td>
       <td>
-        ${hasDiscount ? `<span class="price-strike">${formatMoney(item.scraped_base_price, price.source_currency)}</span>` : ''}
+        ${strikeHtml}
         <span class="price-active text-cyan" title="${escapeHtml(price.gap || '')}">${formatMoney(item.effective_price, price.currency)}</span>
       </td>
       <td>
-        <span class="badge ${availabilityBadge(item.stock_status)}">
-          ${item.stock_status}${deliveryText(item.fulfillment_latency_days)}
+        <span class="badge ${escapeHtml(availabilityBadge(item.stock_status))}">
+          ${escapeHtml(item.stock_status)}${deliveryText(item.fulfillment_latency_days)}
         </span>
       </td>
       <td>
         <div style="display:flex; gap:4px;">
-          <button class="btn btn-secondary btn-xs" onclick="analyzeSingleSku('${item.competitor_sku}'); switchTab('matching');">
+          <button class="btn btn-secondary btn-xs" data-action="inspect">
             Inspect &rarr;
           </button>
-          <button class="btn btn-primary btn-xs" onclick="startStreamingAnalysis('${item.competitor_sku}')">
+          <button class="btn btn-primary btn-xs" data-action="stream">
             ⚡ Stream
           </button>
         </div>
       </td>
     `;
+    tr.querySelector('[data-action="inspect"]').addEventListener('click', () => {
+      analyzeSingleSku(item.competitor_sku);
+      switchTab('matching');
+    });
+    tr.querySelector('[data-action="stream"]')
+      .addEventListener('click', () => startStreamingAnalysis(item.competitor_sku));
     tbody.appendChild(tr);
   });
 }
@@ -532,16 +545,16 @@ function renderTierBoxes(items) {
     chip.onclick = () => analyzeSingleSku(item.competitor_sku);
 
     if (item.gtin && !item.is_honeypot) {
-      chip.innerHTML = `<span>${item.competitor_sku}</span><span class="chip-status">GTIN Match</span>`;
+      chip.innerHTML = `<span>${escapeHtml(item.competitor_sku)}</span><span class="chip-status">GTIN Match</span>`;
       t1.appendChild(chip);
     } else if (item.is_honeypot || item.competitor_sku.includes('CLASH')) {
-      chip.innerHTML = `<span>${item.competitor_sku}</span><span class="chip-status">HITL Escalate</span>`;
+      chip.innerHTML = `<span>${escapeHtml(item.competitor_sku)}</span><span class="chip-status">HITL Escalate</span>`;
       t4.appendChild(chip);
     } else if (item.is_phantom_stock || item.on_page_coupon > 0 || item.challenge_class === 'PRIVATE_LABEL_OEM') {
-      chip.innerHTML = `<span>${item.competitor_sku}</span><span class="chip-status">Multi-Agent</span>`;
+      chip.innerHTML = `<span>${escapeHtml(item.competitor_sku)}</span><span class="chip-status">Multi-Agent</span>`;
       t3.appendChild(chip);
     } else {
-      chip.innerHTML = `<span>${item.competitor_sku}</span><span class="chip-status">Vector Top-K</span>`;
+      chip.innerHTML = `<span>${escapeHtml(item.competitor_sku)}</span><span class="chip-status">Vector Top-K</span>`;
       t2.appendChild(chip);
     }
   });
@@ -577,14 +590,14 @@ function renderComparisonView(data) {
     <!-- Competitor Product Card -->
     <div class="product-pdp-card">
       <div class="pdp-header">
-        <span class="pdp-source-badge competitor">${compItem.competitor_name || 'Competitor'} Listing</span>
-        <span class="pdp-sku">${data.competitor_sku}</span>
+        <span class="pdp-source-badge competitor">${escapeHtml(compItem.competitor_name || 'Competitor')} Listing</span>
+        <span class="pdp-sku">${escapeHtml(data.competitor_sku)}</span>
       </div>
       <div class="pdp-body">
-        <h3 class="pdp-title">${compItem.title || data.competitor_sku}</h3>
+        <h3 class="pdp-title">${escapeHtml(compItem.title || data.competitor_sku)}</h3>
         <div class="pdp-meta-row">
-          <span class="pdp-brand">Brand: ${compItem.brand || 'Unknown'}</span>
-          <span class="pdp-category">${compItem.raw_category || 'Electronics'}</span>
+          <span class="pdp-brand">Brand: ${escapeHtml(compItem.brand || 'Unknown')}</span>
+          <span class="pdp-category">${escapeHtml(compItem.raw_category || 'Electronics')}</span>
         </div>
         <div class="pdp-price-box">
           <span class="pdp-price-label">Effective Price (per listing):</span>
@@ -592,8 +605,8 @@ function renderComparisonView(data) {
         </div>
         ${renderPriceBreakdown(data.price_breakdown)}
         <div class="pdp-specs-list">
-          <div class="spec-item"><strong>Availability:</strong> ${(data.availability || {}).state || 'UNKNOWN'}${deliveryText(compItem.fulfillment_latency_days)}</div>
-          <div class="spec-item"><strong>OEM Factory ID:</strong> ${(compItem.specifications || {}).oem_factory_id || 'N/A'}</div>
+          <div class="spec-item"><strong>Availability:</strong> ${escapeHtml((data.availability || {}).state || 'UNKNOWN')}${deliveryText(compItem.fulfillment_latency_days)}</div>
+          <div class="spec-item"><strong>OEM Factory ID:</strong> ${escapeHtml((compItem.specifications || {}).oem_factory_id || 'N/A')}</div>
         </div>
       </div>
     </div>
@@ -601,18 +614,18 @@ function renderComparisonView(data) {
     <!-- Resolution & Decision Arbiter Box -->
     <div class="resolution-arbiter-card">
       <div class="arbiter-header">
-        <span class="badge badge-purple">${data.resolution_tier}</span>
-        <span class="badge badge-success">Confidence: ${(data.confidence * 100).toFixed(1)}%</span>
+        <span class="badge badge-purple">${escapeHtml(data.resolution_tier)}</span>
+        <span class="badge badge-success">Confidence: ${escapeHtml((data.confidence * 100).toFixed(1))}%</span>
       </div>
       <div class="verdict-banner">
         <span class="verdict-title">VERDICT:</span>
-        <span class="verdict-val">${data.verdict}</span>
+        <span class="verdict-val">${escapeHtml(data.verdict)}</span>
       </div>
       <div class="arbiter-reasoning">
-        <p>${data.reasoning}</p>
+        <p>${escapeHtml(data.reasoning)}</p>
       </div>
       <div class="arbiter-actions mt-12">
-        <button class="btn btn-primary btn-sm" onclick="startStreamingAnalysis('${data.competitor_sku}')">
+        <button class="btn btn-primary btn-sm" data-action="stream">
           Stream Multi-Agent Thoughts
         </button>
       </div>
@@ -622,14 +635,14 @@ function renderComparisonView(data) {
     <div class="product-pdp-card">
       <div class="pdp-header">
         <span class="pdp-source-badge internal">Internal Catalog Match</span>
-        <span class="pdp-sku">${data.target_internal_sku || '—'}</span>
+        <span class="pdp-sku">${escapeHtml(data.target_internal_sku || '—')}</span>
       </div>
       <div class="pdp-body">
         ${data.target_internal_sku ? `
-        <h3 class="pdp-title">${data.target_internal_title || intItem.title || 'Internal Product'}</h3>
+        <h3 class="pdp-title">${escapeHtml(data.target_internal_title || intItem.title || 'Internal Product')}</h3>
         <div class="pdp-meta-row">
-          <span class="pdp-brand">Brand: ${intItem.brand || 'Internal Brand'}</span>
-          <span class="pdp-category">${intItem.canonical_category || 'GPC Harmonized'}</span>
+          <span class="pdp-brand">Brand: ${escapeHtml(intItem.brand || 'Internal Brand')}</span>
+          <span class="pdp-category">${escapeHtml(intItem.canonical_category || 'GPC Harmonized')}</span>
         </div>
         <div class="pdp-price-box">
           <span class="pdp-price-label">Active Retail Price:</span>
@@ -638,16 +651,21 @@ function renderComparisonView(data) {
         <div class="pdp-specs-list">
           <div class="spec-item"><strong>Catalog Cost of Goods:</strong> ${intItem.cost_of_goods == null ? 'Not supplied' : formatMoney(intItem.cost_of_goods, 'USD')}</div>
           <div class="spec-item"><strong>Configured Price Floor:</strong> ${intItem.margin_floor == null ? 'Not supplied' : formatMoney(intItem.margin_floor, 'USD')}</div>
-          <div class="spec-item"><strong>OEM Factory ID:</strong> ${(intItem.specifications || {}).oem_factory_id || 'N/A'}</div>
+          <div class="spec-item"><strong>OEM Factory ID:</strong> ${escapeHtml((intItem.specifications || {}).oem_factory_id || 'N/A')}</div>
         </div>
         ` : '<h3 class="pdp-title">No internal equivalent</h3>'}
       </div>
     </div>
     <div class="product-pdp-card" id="listing-signals" style="grid-column: 1 / -1;"></div>
   `;
+
+  container.querySelector('[data-action="stream"]')
+    .addEventListener('click', () => startStreamingAnalysis(data.competitor_sku));
   loadListingSignals(data.competitor_sku);
 }
 
+// Every value placed into an innerHTML template goes through this, or through a helper that uses it.
+// Names ending in Html hold, or return, markup built that way.
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -673,16 +691,16 @@ function deliveryText(days) {
 
 function renderPriceBreakdown(quote) {
   if (!quote) return '';
-  const lines = ((quote.breakdown || {}).lines || []).map(l => `
+  const linesHtml = ((quote.breakdown || {}).lines || []).map(l => `
     <div class="spec-item">${escapeHtml(l.label)}:
       ${l.applied ? formatMoney(l.amount, quote.source_currency) : `not applied (${escapeHtml(l.reason)})`}</div>`).join('');
-  const fx = quote.fx
+  const fxHtml = quote.fx
     ? `<div class="spec-item">FX ${escapeHtml(quote.fx.from_currency)} &rarr; ${escapeHtml(quote.fx.to_currency)}
-         at ${Number(quote.fx.rate).toFixed(4)} (${escapeHtml(quote.fx.source)}, ${escapeHtml(quote.fx.as_of)})</div>` : '';
-  const gap = quote.gap ? `<div class="spec-item"><strong>Not comparable:</strong> ${escapeHtml(quote.gap)}</div>` : '';
-  const flags = (quote.flags || []).length
+         at ${escapeHtml(Number(quote.fx.rate).toFixed(4))} (${escapeHtml(quote.fx.source)}, ${escapeHtml(quote.fx.as_of)})</div>` : '';
+  const gapHtml = quote.gap ? `<div class="spec-item"><strong>Not comparable:</strong> ${escapeHtml(quote.gap)}</div>` : '';
+  const flagsHtml = (quote.flags || []).length
     ? `<div class="spec-item"><strong>Flags:</strong> ${quote.flags.map(escapeHtml).join(', ')}</div>` : '';
-  return `<div class="pdp-specs-list"><strong>Price breakdown</strong>${lines}${fx}${gap}${flags}</div>`;
+  return `<div class="pdp-specs-list"><strong>Price breakdown</strong>${linesHtml}${fxHtml}${gapHtml}${flagsHtml}</div>`;
 }
 
 async function loadListingSignals(sku) {
@@ -693,21 +711,21 @@ async function loadListingSignals(sku) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const s = await res.json();
     if (!box.isConnected) return;
-    const rows = (items, text) => items.length
-      ? items.map(i => `<div class="spec-item">${text(i)}</div>`).join('')
+    const rowsHtml = (items, itemHtml) => items.length
+      ? items.map(i => `<div class="spec-item">${itemHtml(i)}</div>`).join('')
       : '<div class="spec-item">None observed</div>';
     box.innerHTML = `
       <div class="pdp-body">
         <h3 class="pdp-title">Price and availability history</h3>
-        <div class="pdp-specs-list"><strong>Prices</strong>${rows(s.price_history, p =>
+        <div class="pdp-specs-list"><strong>Prices</strong>${rowsHtml(s.price_history, p =>
           `${escapeHtml(p.observed_at)}: ${formatMoney(p.quote.effective_price, p.quote.currency)}`)}</div>
-        <div class="pdp-specs-list"><strong>Availability</strong>${rows(s.availability_history, a =>
+        <div class="pdp-specs-list"><strong>Availability</strong>${rowsHtml(s.availability_history, a =>
           `${escapeHtml(a.observed_at)}: ${escapeHtml(a.availability.state)}`)}</div>
-        <div class="pdp-specs-list"><strong>Changes</strong>${rows(
+        <div class="pdp-specs-list"><strong>Changes</strong>${rowsHtml(
           [...s.price_changes.map(c => `Listed price ${c.direction} ${c.pct_change}%`),
            ...s.availability_changes.map(c => c.detail)], escapeHtml)}</div>
-        <div class="pdp-specs-list"><strong>Hypotheses (unverified)</strong>${rows(s.hypotheses, h =>
-          `${escapeHtml(h.label)} (confidence ${Number(h.confidence).toFixed(2)}): ${escapeHtml(h.caveat)}`)}</div>
+        <div class="pdp-specs-list"><strong>Hypotheses (unverified)</strong>${rowsHtml(s.hypotheses, h =>
+          `${escapeHtml(h.label)} (confidence ${escapeHtml(Number(h.confidence).toFixed(2))}): ${escapeHtml(h.caveat)}`)}</div>
       </div>`;
   } catch (err) {
     box.textContent = `History unavailable: ${err.message}`;
@@ -736,12 +754,12 @@ function startStreamingAnalysis(skuOverride) {
   consoleBox.innerHTML = `
     <div class="stream-msg system">
       <div class="stream-msg-header">
-        <span class="stream-ts">[${new Date().toLocaleTimeString()}]</span>
+        <span class="stream-ts">[${escapeHtml(new Date().toLocaleTimeString())}]</span>
         <span class="stream-phase phase-plan">[PLAN]</span>
         <span class="stream-agent">[SupervisorAgent]</span>
       </div>
-      <div class="stream-action">Initiating live multi-agent reasoning session for <strong>${sku}</strong>...</div>
-      <div class="stream-details-box">Connecting to EventSource stream (/api/v1/intelligence/stream?competitor_sku=${encodeURIComponent(sku)})...</div>
+      <div class="stream-action">Initiating live multi-agent reasoning session for <strong>${escapeHtml(sku)}</strong>...</div>
+      <div class="stream-details-box">Connecting to EventSource stream (/api/v1/intelligence/stream?competitor_sku=${escapeHtml(encodeURIComponent(sku))})...</div>
     </div>
   `;
 
@@ -791,7 +809,7 @@ function stopStreamingAnalysis() {
   if (consoleBox) {
     const stopMsg = document.createElement('div');
     stopMsg.className = 'stream-msg system';
-    stopMsg.innerHTML = `<span class="stream-ts">[${new Date().toLocaleTimeString()}]</span> Stream session paused by user.`;
+    stopMsg.innerHTML = `<span class="stream-ts">[${escapeHtml(new Date().toLocaleTimeString())}]</span> Stream session paused by user.`;
     consoleBox.appendChild(stopMsg);
     consoleBox.scrollTop = consoleBox.scrollHeight;
   }
@@ -823,8 +841,8 @@ function formatStreamDetails(details) {
   if (!details || typeof details !== 'object') return '';
 
   if (details.sub_tasks && Array.isArray(details.sub_tasks)) {
-    const list = details.sub_tasks.map(t => `<li>${t}</li>`).join('');
-    return `<strong>Reasoning Sub-Tasks:</strong><ul class="stream-checklist">${list}</ul>`;
+    const listHtml = details.sub_tasks.map(t => `<li>${escapeHtml(t)}</li>`).join('');
+    return `<strong>Reasoning Sub-Tasks:</strong><ul class="stream-checklist">${listHtml}</ul>`;
   }
 
   if (details.effective_price !== undefined) {
@@ -833,7 +851,7 @@ function formatStreamDetails(details) {
 
   if (details.match_type) {
     const conf = details.confidence ? ` (Confidence: ${(details.confidence * 100).toFixed(1)}%)` : '';
-    return `<div>Entity Resolution: <strong class="text-purple">${details.match_type}</strong>${conf}</div>`;
+    return `<div>Entity Resolution: <strong class="text-purple">${escapeHtml(details.match_type)}</strong>${escapeHtml(conf)}</div>`;
   }
 
   if (details.correction_applied !== undefined) {
@@ -841,10 +859,10 @@ function formatStreamDetails(details) {
   }
 
   if (details.causal_intent) {
-    return `<div>Intent: <strong class="text-amber">${details.causal_intent}</strong> &bull; Recommended Action: <strong class="text-cyan">${details.recommended_action || 'AUTO_REPRICE'}</strong></div>`;
+    return `<div>Intent: <strong class="text-amber">${escapeHtml(details.causal_intent)}</strong> &bull; Recommended Action: <strong class="text-cyan">${escapeHtml(details.recommended_action || 'AUTO_REPRICE')}</strong></div>`;
   }
 
-  return `<pre class="stream-details">${JSON.stringify(details, null, 2)}</pre>`;
+  return `<pre class="stream-details">${escapeHtml(JSON.stringify(details, null, 2))}</pre>`;
 }
 
 function appendStreamMessage(step) {
@@ -855,27 +873,27 @@ function appendStreamMessage(step) {
   updatePerrPipelineNodes(phase);
 
   const msgDiv = document.createElement('div');
-  msgDiv.className = `stream-msg ${phase.toLowerCase()}`;
+  msgDiv.className = `stream-msg ${escapeHtml(phase.toLowerCase())}`;
 
   const ts = new Date().toLocaleTimeString();
   const agent = step.agent || 'Supervisor';
   const action = step.action || '';
-  const dur = step.duration_ms ? `<span class="stream-duration">${step.duration_ms}ms</span>` : '';
+  const durationHtml = step.duration_ms ? `<span class="stream-duration">${escapeHtml(step.duration_ms)}ms</span>` : '';
 
-  let detailsBox = '';
+  let detailsHtml = '';
   if (step.details && Object.keys(step.details).length > 0) {
-    detailsBox = `<div class="stream-details-box">${formatStreamDetails(step.details)}</div>`;
+    detailsHtml = `<div class="stream-details-box">${formatStreamDetails(step.details)}</div>`;
   }
 
   msgDiv.innerHTML = `
     <div class="stream-msg-header">
-      <span class="stream-ts">[${ts}]</span>
-      <span class="stream-phase phase-${phase.toLowerCase()}">[${phase}]</span>
-      <span class="stream-agent">[${agent}]</span>
-      ${dur}
+      <span class="stream-ts">[${escapeHtml(ts)}]</span>
+      <span class="stream-phase phase-${escapeHtml(phase.toLowerCase())}">[${escapeHtml(phase)}]</span>
+      <span class="stream-agent">[${escapeHtml(agent)}]</span>
+      ${durationHtml}
     </div>
-    <div class="stream-action">${action}</div>
-    ${detailsBox}
+    <div class="stream-action">${escapeHtml(action)}</div>
+    ${detailsHtml}
   `;
 
   consoleBox.appendChild(msgDiv);
@@ -896,7 +914,7 @@ function renderStreamCompletion(intel) {
   const optRatio = (intel.plan_optimality_ratio || 1.0).toFixed(2);
   const stepsCount = intel.total_steps_executed || 5;
   const gap = strat.price_gap_per_unit_usd;
-  const gapText = gap === null || gap === undefined ? 'Not comparable' : formatMoney(gap, 'USD');
+  const gapHtml = gap === null || gap === undefined ? 'Not comparable' : formatMoney(gap, 'USD');
   const compSku = intel.competitor_sku || '';
   const intSku = intel.target_internal_sku || '';
 
@@ -906,30 +924,30 @@ function renderStreamCompletion(intel) {
     <div class="complete-header">
       <div class="complete-title-group">
         <span class="complete-badge badge-success">🏆 REASONING SYNTHESIS CONVERGED</span>
-        <h3 class="complete-verdict-title">${compSku} &harr; ${intSku}</h3>
+        <h3 class="complete-verdict-title">${escapeHtml(compSku)} &harr; ${escapeHtml(intSku)}</h3>
       </div>
-      <div class="complete-verdict-pill">${verdict} (${conf}% Confidence)</div>
+      <div class="complete-verdict-pill">${escapeHtml(verdict)} (${escapeHtml(conf)}% Confidence)</div>
     </div>
     <div class="complete-grid">
       <div class="complete-kpi">
         <span class="ckpi-label">Causal Intent</span>
-        <span class="ckpi-val text-amber">${strat.causal_intent || 'ROUTINE_COMPETITION'}</span>
+        <span class="ckpi-val text-amber">${escapeHtml(strat.causal_intent || 'ROUTINE_COMPETITION')}</span>
       </div>
       <div class="complete-kpi">
         <span class="ckpi-label">Recommended Directive</span>
-        <span class="ckpi-val text-cyan">${strat.recommended_action || 'AUTO_REPRICE'}</span>
+        <span class="ckpi-val text-cyan">${escapeHtml(strat.recommended_action || 'AUTO_REPRICE')}</span>
       </div>
       <div class="complete-kpi">
         <span class="ckpi-label">Price Gap per Unit (ours minus theirs)</span>
-        <span class="ckpi-val text-green">${gapText}</span>
+        <span class="ckpi-val text-green">${gapHtml}</span>
       </div>
       <div class="complete-kpi">
         <span class="ckpi-label">Plan Optimality</span>
-        <span class="ckpi-val text-purple">&eta; = ${optRatio} (${stepsCount} steps)</span>
+        <span class="ckpi-val text-purple">&eta; = ${escapeHtml(optRatio)} (${escapeHtml(stepsCount)} steps)</span>
       </div>
     </div>
     <div class="complete-briefing">
-      <strong>Executive Strategic Briefing:</strong> ${strat.strategic_briefing || intel.reasoning_summary || 'Autonomous decision loop completed.'}
+      <strong>Executive Strategic Briefing:</strong> ${escapeHtml(strat.strategic_briefing || intel.reasoning_summary || 'Autonomous decision loop completed.')}
     </div>
   `;
 
@@ -946,11 +964,11 @@ function appendStreamError(errorData) {
   errDiv.style.borderLeftColor = 'var(--accent-red)';
   errDiv.innerHTML = `
     <div class="stream-msg-header">
-      <span class="stream-ts">[${new Date().toLocaleTimeString()}]</span>
+      <span class="stream-ts">[${escapeHtml(new Date().toLocaleTimeString())}]</span>
       <span class="stream-phase" style="color:var(--accent-red);">[ERROR]</span>
       <span class="stream-agent">[SupervisorAgent]</span>
     </div>
-    <div class="stream-action" style="color:#f87171;">Reasoning stream error: ${errorData.message || JSON.stringify(errorData)}</div>
+    <div class="stream-action" style="color:#f87171;">Reasoning stream error: ${escapeHtml(errorData.message || JSON.stringify(errorData))}</div>
   `;
   consoleBox.appendChild(errDiv);
   consoleBox.scrollTop = consoleBox.scrollHeight;
@@ -1473,14 +1491,14 @@ function selectKgNode(node) {
   const typeColor = getNodeColor(node.type);
   const links = (kgData.links || []).filter(l => l.source === node.id || l.target === node.id);
 
-  const linksHtml = links.map(l => {
+  const linksHtml = links.map((l, index) => {
     const isSource = l.source === node.id;
     const otherId = isSource ? l.target : l.source;
-    const direction = isSource ? '&rarr;' : '&larr;';
+    const directionHtml = isSource ? '&rarr;' : '&larr;';
     return `
       <div style="font-size:0.75rem; background:rgba(0,0,0,0.3); padding:6px 8px; border-radius:6px; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
-        <span><strong>${direction} ${l.relationship}</strong>: ${otherId}</span>
-        <button class="btn btn-ghost btn-xs" style="padding:2px 6px;" onclick="searchNodeById('${otherId}')">Focus</button>
+        <span><strong>${directionHtml} ${escapeHtml(l.relationship)}</strong>: ${escapeHtml(otherId)}</span>
+        <button class="btn btn-ghost btn-xs" style="padding:2px 6px;" data-link-index="${escapeHtml(index)}">Focus</button>
       </div>
     `;
   }).join('');
@@ -1488,25 +1506,30 @@ function selectKgNode(node) {
   pane.innerHTML = `
     <div style="padding:14px; background:rgba(0,0,0,0.35); border-radius:10px; border:1px solid var(--border-glass);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <span class="badge" style="background:${typeColor}22; color:${typeColor}; border:1px solid ${typeColor}55;">${node.type}</span>
-        <span style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary);">${node.id}</span>
+        <span class="badge" style="background:${escapeHtml(typeColor)}22; color:${escapeHtml(typeColor)}; border:1px solid ${escapeHtml(typeColor)}55;">${escapeHtml(node.type)}</span>
+        <span style="font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(node.id)}</span>
       </div>
 
-      <h4 style="color:#fff; font-size:1.05rem; margin-bottom:10px;">${node.properties?.title || node.properties?.name || node.id}</h4>
+      <h4 style="color:#fff; font-size:1.05rem; margin-bottom:10px;">${escapeHtml(node.properties?.title || node.properties?.name || node.id)}</h4>
 
       <div style="margin-bottom:12px;">
         <span style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Entity Specifications:</span>
-        <pre style="font-size:0.72rem; color:var(--accent-cyan); background:rgba(0,0,0,0.45); padding:8px 10px; border-radius:6px; overflow-x:auto; margin-top:4px;">${JSON.stringify(node.properties || {}, null, 2)}</pre>
+        <pre style="font-size:0.72rem; color:var(--accent-cyan); background:rgba(0,0,0,0.45); padding:8px 10px; border-radius:6px; overflow-x:auto; margin-top:4px;">${escapeHtml(JSON.stringify(node.properties || {}, null, 2))}</pre>
       </div>
 
       <div>
-        <span style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Active Graph Relationships (${links.length}):</span>
+        <span style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Active Graph Relationships (${escapeHtml(links.length)}):</span>
         <div style="margin-top:6px; max-height:160px; overflow-y:auto;">
           ${linksHtml || '<p style="font-size:0.72rem; color:var(--text-muted);">No direct relationships.</p>'}
         </div>
       </div>
     </div>
   `;
+
+  pane.querySelectorAll('[data-link-index]').forEach(btn => {
+    const link = links[Number(btn.dataset.linkIndex)];
+    btn.addEventListener('click', () => searchNodeById(link.source === node.id ? link.target : link.source));
+  });
 }
 
 function searchNodeById(nodeId) {
@@ -1568,14 +1591,14 @@ async function runGoldenEval() {
       (data.detailed_results || []).forEach(r => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><strong>${r.benchmark_id}</strong></td>
-          <td><span class="text-cyan">${r.competitor_sku}</span></td>
-          <td><span class="badge badge-info">${r.challenge_class}</span></td>
-          <td>${r.expected}</td>
-          <td><strong>${r.actual}</strong></td>
+          <td><strong>${escapeHtml(r.benchmark_id)}</strong></td>
+          <td><span class="text-cyan">${escapeHtml(r.competitor_sku)}</span></td>
+          <td><span class="badge badge-info">${escapeHtml(r.challenge_class)}</span></td>
+          <td>${escapeHtml(r.expected)}</td>
+          <td><strong>${escapeHtml(r.actual)}</strong></td>
           <td>
-            <span class="badge ${r.passed ? 'badge-success' : 'badge-danger'}">
-              ${r.passed ? '✅ PASSED (100%)' : '❌ FAILED'}
+            <span class="badge ${escapeHtml(r.passed ? 'badge-success' : 'badge-danger')}">
+              ${escapeHtml(r.passed ? '✅ PASSED (100%)' : '❌ FAILED')}
             </span>
           </td>
         `;
@@ -1596,9 +1619,9 @@ async function runGoldenEval() {
       summaryDiv.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
-            <h4 style="margin:0; font-size:1.05rem; color:#fff;">Golden Benchmark Ground-Truth Suite: <span class="text-green">${acc}% Accuracy</span></h4>
+            <h4 style="margin:0; font-size:1.05rem; color:#fff;">Golden Benchmark Ground-Truth Suite: <span class="text-green">${escapeHtml(acc)}% Accuracy</span></h4>
             <p style="margin:4px 0 0 0; font-size:0.8rem; color:var(--text-secondary);">
-              Passed <strong>${data.passed_count}/${data.total_benchmarks}</strong> challenge scenarios across 8 failure modes.
+              Passed <strong>${escapeHtml(data.passed_count)}/${escapeHtml(data.total_benchmarks)}</strong> challenge scenarios across 8 failure modes.
             </p>
           </div>
           <div>
@@ -1612,7 +1635,7 @@ async function runGoldenEval() {
   } catch (err) {
     console.error('Failed to run golden eval:', err);
     const tbody = document.getElementById('benchmark-table-body');
-    if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-danger" style="text-align:center;">Evaluation execution failed: ${err.message}</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-danger" style="text-align:center;">Evaluation execution failed: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -1708,19 +1731,19 @@ async function fetchChaosStatus() {
       const attacks = data.active_attacks || [];
       const isDefending = attacks.length > 0;
 
-      let attackBadges = attacks.map(a => `<span class="badge badge-warning" style="margin-right:6px;">⚠️ ${a.type}</span>`).join('');
+      const attackBadgesHtml = attacks.map(a => `<span class="badge badge-warning" style="margin-right:6px;">⚠️ ${escapeHtml(a.type)}</span>`).join('');
 
       banner.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:10px;">
           <div>
-            <span class="badge ${isDefending ? 'badge-danger' : 'badge-success'}">
-              ${isDefending ? 'DEFENSE ACTIVE (QUARANTINED)' : 'NOMINAL MONITORING (ACTIVE)'}
+            <span class="badge ${escapeHtml(isDefending ? 'badge-danger' : 'badge-success')}">
+              ${escapeHtml(isDefending ? 'DEFENSE ACTIVE (QUARANTINED)' : 'NOMINAL MONITORING (ACTIVE)')}
             </span>
             <span class="text-cyan" style="margin-left:12px; font-weight:600;">
-              ${qCount} Quarantined Payloads &bull; ${phantoms} Phantoms Isolated &bull; ${data.auto_reconciled_count || 0} Self-Healed
+              ${escapeHtml(qCount)} Quarantined Payloads &bull; ${escapeHtml(phantoms)} Phantoms Isolated &bull; ${escapeHtml(data.auto_reconciled_count || 0)} Self-Healed
             </span>
           </div>
-          <div>${attackBadges}</div>
+          <div>${attackBadgesHtml}</div>
         </div>
       `;
     }
@@ -1911,19 +1934,22 @@ async function fetchHitlQueue() {
       const status = t.status || 'PENDING';
 
       tr.innerHTML = `
-        <td><strong>${t.task_id}</strong></td>
-        <td><span class="text-cyan">${t.competitor_sku}</span></td>
-        <td><strong>${candidate}</strong></td>
-        <td><span class="badge badge-warning">${status}</span></td>
-        <td>${confidence}%</td>
-        <td style="max-width:280px; font-size:0.75rem;">${reason}</td>
+        <td><strong>${escapeHtml(t.task_id)}</strong></td>
+        <td><span class="text-cyan">${escapeHtml(t.competitor_sku)}</span></td>
+        <td><strong>${escapeHtml(candidate)}</strong></td>
+        <td><span class="badge badge-warning">${escapeHtml(status)}</span></td>
+        <td>${escapeHtml(confidence)}%</td>
+        <td style="max-width:280px; font-size:0.75rem;">${escapeHtml(reason)}</td>
         <td>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-primary btn-xs" onclick="resolveHitl('${t.task_id}', 'APPROVE')">Approve</button>
-            <button class="btn btn-danger btn-xs" onclick="resolveHitl('${t.task_id}', 'REJECT')">Reject</button>
+            <button class="btn btn-primary btn-xs" data-decision="APPROVE">Approve</button>
+            <button class="btn btn-danger btn-xs" data-decision="REJECT">Reject</button>
           </div>
         </td>
       `;
+      tr.querySelectorAll('[data-decision]').forEach(btn => {
+        btn.addEventListener('click', () => resolveHitl(t.task_id, btn.dataset.decision));
+      });
       tbody.appendChild(tr);
     });
   } catch (e) {
@@ -2020,9 +2046,9 @@ async function triggerFullPipelineWorkflow() {
 
     if (summaryEl) {
       summaryEl.innerHTML = `
-        <span class="text-green" style="font-weight:700;">✅ Pipeline Completed in ${data.duration_ms} ms</span> &bull; 
-        ${data.total_datapoints_processed.toLocaleString()} Datapoints &bull; 
-        ${data.active_recommendations_count} Active Directives (${data.price_actions_with_estimate} price actions with a modelled estimate)
+        <span class="text-green" style="font-weight:700;">✅ Pipeline Completed in ${escapeHtml(data.duration_ms)} ms</span> &bull; 
+        ${escapeHtml(data.total_datapoints_processed.toLocaleString())} Datapoints &bull; 
+        ${escapeHtml(data.active_recommendations_count)} Active Directives (${escapeHtml(data.price_actions_with_estimate)} price actions with a modelled estimate)
       `;
     }
 
@@ -2037,7 +2063,7 @@ async function triggerFullPipelineWorkflow() {
 
   } catch (err) {
     console.error('Failed to run full pipeline:', err);
-    if (summaryEl) summaryEl.innerHTML = `<span class="text-red">Execution error: ${err.message}</span>`;
+    if (summaryEl) summaryEl.innerHTML = `<span class="text-red">Execution error: ${escapeHtml(err.message)}</span>`;
   }
 }
 
