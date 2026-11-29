@@ -1,5 +1,6 @@
 """Cross-Encoder Re-Ranking Engine and Decision Split (tier 2 routing)."""
 
+import math
 import re
 from enum import Enum
 from typing import Dict
@@ -71,7 +72,8 @@ class CrossEncoderScorer:
             + (0.15 if category_match else 0.0)
             + 0.05 * price_ratio
         )
-        tau = float(min(1.0, max(0.0, tau)))
+        # A bare clamp turns +inf into 1.0 (auto-commit) and NaN into 0.0, so invalid input stays invalid.
+        tau = float(min(1.0, max(0.0, tau))) if math.isfinite(tau) else math.nan
 
         if tau >= self.auto_commit_threshold:
             decision = DecisionSplit.AUTO_COMMIT

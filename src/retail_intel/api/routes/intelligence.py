@@ -1,6 +1,7 @@
 """Intelligence route: orchestrates the Four-Tier Hybrid Intelligence Pipeline with SSE streaming."""
 
 import json
+import math
 import time
 from typing import Any, Dict, Optional
 
@@ -82,8 +83,12 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     top_candidate = None
     for sku, sim, internal_rec in candidates:
         pair_score = state.cross_encoder.score_pair(comp_rec, internal_rec, sim)
+        if not math.isfinite(pair_score.score):
+            logger.warning("Skipping candidate with non-finite score", internal_sku=sku)
+            continue
         scored_candidates.append(pair_score.model_dump())
-        if top_candidate is None:
+        # Strict ">" keeps the earlier retrieval rank on a tie.
+        if top_candidate is None or pair_score.score > top_candidate[1].score:
             top_candidate = (internal_rec, pair_score)
 
     if not top_candidate:
@@ -95,7 +100,11 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "confidence": 0.0,
             "target_internal_sku": None,
             "competitor_effective_price": comp_rec.effective_price,
-            "reasoning": "No compatible candidates surfaced by retrieval engine.",
+            "reasoning": (
+                "No retrieved candidate received a valid score."
+                if candidates
+                else "No compatible candidates surfaced by retrieval engine."
+            ),
             "duration_ms": duration,
             "agentic_intelligence": None,
             "ml_candidates": [],
