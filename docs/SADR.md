@@ -25,7 +25,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 | ADR-013 | Demo identity headers instead of real auth, until B-01 | Superseded by ADR-017 |
 | ADR-014 | One cloud target first; scaffolds are not claims | Accepted, partial |
 | ADR-015 | Untrusted content handling | Accepted, partial |
-| ADR-016 | Route the live pipeline through the new match classes | Proposed |
+| ADR-016 | Route the live pipeline through the new match classes | Accepted |
 | ADR-017 | OIDC authentication, route roles, one state per tenant | Accepted |
 
 ---
@@ -96,7 +96,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 
 **Context.** The repository previously displayed constants (latency, recall, faithfulness, "margin protected") as live telemetry, and reported 100% golden accuracy by scoring scripted answers.
 **Decision.** The metrics engine returns only values derived from recorded analyses or live drift calculations; anything else is omitted (`None`, excluded from JSON). The registry ships no fabricated metrics. Golden evaluation runs each benchmark SKU through the real pipeline and lists misses; an empty benchmark scores 0, not 1. Dollar figures built on assumed volumes are named, labelled illustrative, and the recommendation layer states an explicit gap instead.
-**Consequences.** Numbers on screen may be fewer, and the honest benchmark result is 5/8, not 100%. The UI shows nothing or `n/a` where nothing was measured. Offline model-quality metrics need an evaluation job (B-10).
+**Consequences.** Numbers on screen may be fewer, and the honest benchmark result is 5/8 by match class, not 100%. The UI shows nothing or `n/a` where nothing was measured. Offline model-quality metrics need an evaluation job (B-10).
 **Status.** Accepted.
 
 ## ADR-011: Decimal money and explicit units, tax, shipping and conditions
@@ -108,7 +108,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 ## ADR-012: Availability: unknown is not out-of-stock; phantom inventory is a hypothesis
 
 **Decision.** `UNKNOWN` is a first-class state. Phantom-inventory claims require repeated corroborating samples and are emitted as a hypothesis with caveats. No code infers competitor stock quantities.
-**Consequences.** Fewer confident "phantom" calls. The legacy Tier-3 path still derives `UNFULFILLED_PHANTOM` from a single listing; replacing it is part of B-09/B-16.
+**Consequences.** Fewer confident "phantom" calls. The legacy Tier-3 path still derives `UNFULFILLED_PHANTOM` from a single listing; replacing it is part of B-16.
 **Status.** Accepted.
 
 ## ADR-013: Demo identity headers instead of real authentication, until B-01
@@ -133,9 +133,9 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 ## ADR-016: Route the live pipeline through the new match classes
 
 **Context.** The live `/intelligence/analyze` still returns legacy verdict strings, so the hard-conflict guard, the eight classes and persisted decision records are not on the main path.
-**Proposal.** Map Tier-1/2/3 outputs onto `MatchClass`, always pass proposals through `guard_auto_match`, persist a `MatchDecision` with evidence and model version, and keep a compatibility field with the legacy verdict for the UI during migration.
+**Decision.** Map Tier-1/2/3 outputs onto `MatchClass`, pass each proposal through `guard_auto_match`, store a `MatchDecision` with evidence and model version, and keep the legacy verdict during migration.
 **Consequences if adopted.** The golden benchmark expectations change (e.g. `EQUIVALENT_PRIVATE_LABEL` → `PRIVATE_LABEL_EQUIVALENT`) and need a labelled set large enough to calibrate thresholds.
-**Status.** Proposed (B-09, B-10).
+**Status.** Accepted. Threshold calibration stays open (B-10).
 
 ---
 

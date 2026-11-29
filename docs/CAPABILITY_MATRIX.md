@@ -51,11 +51,11 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Tier 2 ML: candidate retrieval + pair scoring | mocked | `tier2_ml/bi_encoder.py`, `cross_encoder.py`, `feature_store.py` | Deterministic hashed embeddings and a heuristic scorer, not trained models. No BM25 lexical retrieval (B-08). Thresholds 0.92/0.65/0.40 are universal, not calibrated per category. The live route enforces them: no match is accepted below 0.65 (`tests/unit/test_routing_policy.py`) |
 | Tier 3 agentic arbitration | mocked | `agents/*`; LLM provider is simulated | Real provider path is configuration only; untested against a live model |
 | Tier 4 human review queue | partial | `hitl/review_queue.py`, `/api/v1/hitl/*`; `test_hitl_and_pipelines.py` | Stored in the database; no reviewer identity; no demo seeding any more |
-| 8 explicit match classes | partial | `domain/match_classes.py` `MatchClass`; tests | **The live `/intelligence/analyze` path still emits its legacy verdicts** (`EXACT_MATCH`, `DIRECT_SUBSTITUTE`, `EQUIVALENT_PRIVATE_LABEL`, `UNFULFILLED_PHANTOM`, `HONEYPOT_TRAP`, `CONTRADICTORY_LISTING`, `NEEDS_REVIEW`, `NO_INTERNAL_EQUIVALENT`). The new classes are a tested library, not yet the pipeline output (B-09) |
-| Hard-conflict guard (pack size, model, capacity, generation, bundle) | implemented (library) | `detect_hard_conflicts`, `guard_auto_match`; tests | Same wiring gap as above |
-| Match decision record (evidence, tier, features, model version, override history) | partial | `MatchDecision`, `ReviewOverride` models | Not persisted; not produced by the pipeline (B-09) |
+| 8 explicit match classes | partial | `/intelligence/analyze` returns `match_class`; `tests/integration/test_match_decisions.py` | The pipeline proposes five classes. `EQUIVALENT_VARIANT`, `COMPLEMENTARY_PRODUCT` and `RELATED_PRODUCT` come only from a reviewer. `/stream`, `/orchestrate` and the recommendation engine do not use the classes |
+| Hard-conflict guard (pack size, model, capacity, generation, bundle) | implemented | `listing_conflicts`, `guard_auto_match` on each analysis | Rule-based extraction from titles and structured fields; unstated or unusually worded facts are not detected |
+| Match decision record (evidence, tier, features, model version, override history) | implemented | Stored per analysis with source records as evidence; review decisions append overrides | Model versions are fixed labels; no retention rule |
 | Calibrate thresholds against a labelled benchmark by category | missing | none | 8-case golden set is far too small to calibrate (B-10) |
-| Golden benchmark | partial | `data/golden_benchmark_set.json` (8 cases), `llmops/golden_eval.py`, `make eval` | **Measured live: 5/8** with the thresholds enforced. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (sent to review). Earlier docs reported 100% from scripted answers; that was an artefact and has been removed |
+| Golden benchmark | partial | `data/golden_benchmark_set.json` (8 cases), `llmops/golden_eval.py`, `make eval` | **Measured live: 5/8** by match class. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `PRIVATE_LABEL_EQUIVALENT`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (sent to review). Earlier docs reported 100% from scripted answers; that was an artefact and has been removed |
 
 ## 2.4 Price and promotion intelligence
 
@@ -204,7 +204,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | B-06 | Internal product master import endpoint with validation | 1 |
 | B-07 | Alerts (thresholds, routing, dedup, cooldown, acknowledgement) and source-failure alerts | 5 |
 | B-08 | BM25 lexical retrieval; trained bi/cross-encoder with versioned artefacts | 3 |
-| B-09 | Route the live pipeline through `MatchClass`, the hard-conflict guard and persisted `MatchDecision` | 3 |
+| B-09 | Use the match classes in `/stream`, `/orchestrate` and recommendations; better fact extraction | 3 |
 | B-10 | Larger labelled benchmark; per-category/class precision, recall, F1, false-positive rate; threshold calibration | 3, 9 |
 | B-11 | Natural-language assistant over governed tools with citations | 5 |
 | B-12 | Rolling price baseline for PSI instead of the bundled demo list | 3 |

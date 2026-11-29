@@ -348,7 +348,7 @@ Required: `competitor_sku`, `title`, `price`, `currency`. Optional: `list_price`
 
 ### 7.7 Match model
 
-`MatchClass`: `EXACT_MATCH`, `EQUIVALENT_VARIANT`, `DIRECT_SUBSTITUTE`, `PRIVATE_LABEL_EQUIVALENT`, `COMPLEMENTARY_PRODUCT`, `RELATED_PRODUCT`, `NO_MATCH`, `NEEDS_REVIEW`. `HardConflict`: `field` (brand, model, pack_size, size, capacity, generation, bundle), `ours`, `theirs`, `reason`. `MatchDecision` carries evidence, tier, feature scores, confidence, model version, timestamp and reviewer overrides (model defined; not yet persisted by the pipeline).
+`MatchClass`: `EXACT_MATCH`, `EQUIVALENT_VARIANT`, `DIRECT_SUBSTITUTE`, `PRIVATE_LABEL_EQUIVALENT`, `COMPLEMENTARY_PRODUCT`, `RELATED_PRODUCT`, `NO_MATCH`, `NEEDS_REVIEW`. `HardConflict`: `field` (gtin, brand, model, pack_size, size, capacity, generation, bundle), `ours`, `theirs`, `reason`. `MatchDecision` carries the class, the proposed class, evidence references, tier, feature scores, confidence, model version, timestamp and reviewer overrides. The pipeline stores one for each analysis.
 
 ### 7.8 Entity relationships
 

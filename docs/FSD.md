@@ -57,8 +57,8 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | FR-14 | Tier 2: candidate retrieval and pair score; ≥0.92 auto-commit, 0.65–0.92 escalate, 0.40–0.65 human review, <0.40 no equivalent | 07 | [demo] heuristic scorer, universal thresholds |
 | FR-15 | Tier 3: agents (matcher, promo, strategy, reflection) investigate within a step budget, return a structured verdict with a reasoning summary | 07 | [demo] simulated LLM |
 | FR-16 | Tier 4: borderline, contradictory, low-score warning or low-confidence cases enter a human review queue; decisions feed the Page-Hinkley concept-drift test (`/api/v1/hitl/*`) | 07 | [built]; stored in the database, no reviewer identity |
-| FR-17 | Eight match classes exist as a typed model, with a hard-conflict guard that downgrades any attempted auto-match across a pack-size, model, capacity, generation or bundle difference | 08, 09 | [built] as a library; the live pipeline still returns legacy verdicts (B-09) |
-| FR-18 | A match decision records evidence, method/tier, feature scores, confidence, model version, timestamp and reviewer override history | 08 | [partial] model defined, not persisted |
+| FR-17 | Eight match classes, with a hard-conflict guard that downgrades an automatic match across a GTIN, brand, pack-size, size, model, capacity, generation or bundle difference | 08, 09 | [built] on `/intelligence/analyze`; rule-based fact extraction |
+| FR-18 | A match decision records evidence, method/tier, feature scores, confidence, model version, timestamp and reviewer override history | 08 | [built] |
 | FR-19 | Live accuracy on the golden set is measurable (`POST /api/v1/pipelines/run-eval`, `make eval`) using the real pipeline, with misses listed | 25 | [built]: 5/8 |
 
 ### 3.4 Price, promotion, availability
@@ -164,6 +164,23 @@ All routes are under `/api/v1`. Responses are JSON. Errors use standard HTTP sta
 - For `NO_INTERNAL_EQUIVALENT`, `target_internal_title`, `internal_price`, `price_anomaly` and `agentic_intelligence` are `null`.
 - `force_agentic` sends a Tier 1 or auto-commit result to the agents. It does not change the review or reject thresholds.
 
+**Match classes.** Each analysis returns `match_class` and `match_decision`. `GET /intelligence/decisions/{id}` returns a stored decision.
+
+| Legacy `verdict` | `match_class` |
+|---|---|
+| `EXACT_MATCH` | `EXACT_MATCH` |
+| `DIRECT_SUBSTITUTE` | `DIRECT_SUBSTITUTE` |
+| `EQUIVALENT_PRIVATE_LABEL` | `PRIVATE_LABEL_EQUIVALENT` |
+| `NO_INTERNAL_EQUIVALENT`, `HONEYPOT_TRAP` | `NO_MATCH` |
+| `NEEDS_REVIEW`, `CONTRADICTORY_LISTING`, `UNFULFILLED_PHANTOM` | `NEEDS_REVIEW` |
+
+- A hard conflict changes an exact, variant or substitute class to `NEEDS_REVIEW`. Private-label equivalence allows a different brand and GTIN only.
+- A blocked result also reports `verdict` = `NEEDS_REVIEW`.
+- Each `NEEDS_REVIEW` result with a candidate gets `resolution_tier` = `ESCALATED_HITL` and one review task. This replaces the tier and queue columns of the table above where they differ.
+- A review decision appends an override: `REJECT` gives `NO_MATCH`. `APPROVE` and `OVERRIDE` give the `match_class` in the request, else the proposed class if it allows price comparison, else `DIRECT_SUBSTITUTE`. The original decision does not change.
+
+**Deprecation of `verdict`.** Clients should read `match_class`. `verdict` stays until the dashboard, `/stream` and the recommendation engine use match classes. Remove it in the next major API version.
+
 **Breaking change:** `POST /recommendations/approve` (which returned `APPROVED_AND_QUEUED` without checking anything) has been removed. Use the lifecycle endpoints above.
 
 ## 7. Non-functional behaviours
@@ -190,12 +207,12 @@ The plan's twelve end-to-end scenarios, assessed against what runs today.
 | 1 | Import products, configure a source, collect and retain a timestamped listing with evidence | **partial** | Source registration and upload import with retained evidence work; "collect" from a live source does not exist; the internal master is bundled, not imported |
 | 2 | Detect a price change with before/after, source, time and comparable unit price | **partial** | `detect_price_changes` and history work on imported data; no API or UI for the comparison |
 | 3 | Match exact GTIN deterministically and explain | **met** | `APX-AURA-99` → `INT-EL-001`, tier 1, reason returned |
-| 4 | Route a similar but different pack/model to review instead of false-matching | **partial** | The guard and tests exist and the HITL queue works; the live pipeline does not yet route through the guard (B-09) |
+| 4 | Route a similar but different pack/model to review instead of false-matching | **met** on demo-style data | The live pipeline applies the guard; extraction is rule-based |
 | 5 | Extract a conditional offer and compute effective price with conditions visible | **partial** | Calculation and breakdown are built and tested; extraction from pages is not (importer takes structured offers) |
 | 6 | Availability change with unknown, unavailable and delivery-window changes distinct | **partial** | Library and tests; no API/UI |
 | 7 | Category insight grounded in multiple observations with coverage | **partial** | `category_coverage`, gaps exist; no insight generator |
 | 8 | Pricing recommendation using COGS, assumptions, floors enforced | **met** for the floor and assumptions; **partial** overall | Margin floor, MAP and bounds block approval; ranges need volume and elasticity that the demo lacks, so an explicit gap is shown |
 | 9 | Approval before any downstream write, with audit | **met** (by refusal) | Writes are disabled; approval, dry-run and audit are recorded; no real write path exists to test |
 | 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Injection scan and quarantine work on import; the rate limiter is tested as a library; agents are not yet protected; LLM outage handling is not tested against a real provider |
-| 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (5/8); per-category quality, promotion accuracy and cost are not measured |
+| 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (5/8, by match class); per-category quality, promotion accuracy and cost are not measured |
 | 12 | Clean-environment deploy with health, logs, metrics, backup, restore | **not met** | Not performed; deploy scaffolds are unvalidated |

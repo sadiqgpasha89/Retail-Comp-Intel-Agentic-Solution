@@ -111,7 +111,7 @@ A comparison is only like-for-like if both sides use the same `basis`, tax treat
 ### 4.3 Matching model
 `MatchClass` has eight values. `detect_hard_conflicts` compares extracted facts (pack size, model, capacity, generation, bundle indicators, brand) and returns typed conflicts. `guard_auto_match(proposed, conflicts)` returns `NEEDS_REVIEW` instead of exact/variant/substitute when any conflict exists, and instead of private-label equivalent when any conflict *other than brand* exists. `resolve_by_identifier` implements the deterministic tier (valid GTIN, else trusted manufacturer/model key) and defers when conflicts exist.
 
-> Not yet used by the live pipeline (B-09). The pipeline's verdict strings are unchanged for API compatibility.
+> `/intelligence/analyze` calls `listing_conflicts` and `guard_auto_match` in `_finalize`, the single exit of the analysis, and stores the `MatchDecision` with the source records.
 
 ### 4.4 Observations, provenance, immutability
 - `Observation` = kind (`price`, `availability`, `promotion`), listing id, region, currency, observed time, kind-specific `values`, `Provenance`, quality flags.
@@ -243,4 +243,4 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 ## 12. Known limitations
 
-See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data and simulated models; no live collection, scheduler, auth, alerts or reports; match classes and domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.
+See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data and simulated models; no live collection, scheduler, auth, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.
