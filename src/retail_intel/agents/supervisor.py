@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
+from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.agents.matcher_agent import MatcherAgent, MatcherResolution
 from retail_intel.agents.promo_agent import PromoAgent, PromoDissectionResult
@@ -61,6 +62,7 @@ class SupervisorAgent:
         internal_cogs: float = 100.0,
     ) -> ComprehensiveAgentIntelligence:
         """Executes full Plan-Execute-Reflect-Report lifecycle."""
+        competitor_rec, candidate_internal_rec = prepare(competitor_rec), prepare(candidate_internal_rec)
         logs: List[AgentStepLog] = []
         step_idx = 0
 
@@ -216,6 +218,7 @@ class SupervisorAgent:
         True incremental SSE streaming: yields each reasoning step as it completes
         rather than buffering everything and emitting at the end.
         """
+        competitor_rec, candidate_internal_rec = prepare(competitor_rec), prepare(candidate_internal_rec)
         logs: List[AgentStepLog] = []
         step_idx = 0
 

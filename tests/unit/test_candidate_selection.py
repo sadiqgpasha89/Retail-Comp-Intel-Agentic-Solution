@@ -8,6 +8,7 @@ import pytest
 
 from retail_intel.api.routes.intelligence import analyze_competitor_sku
 from retail_intel.api.schemas import IntelligenceRequest
+from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.datascience.tier2_ml.cross_encoder import (
     CrossEncoderScorer,
     DecisionSplit,
@@ -18,9 +19,11 @@ pytestmark = pytest.mark.unit
 
 
 def _record(sku):
-    return SimpleNamespace(
-        sku=sku, title_clean=sku, brand_clean="b", gpc_category_code="10000000",
-        effective_price=100.0, raw_payload_ref={"cost_of_goods": 60.0},
+    return NormalizedProductRecord(
+        source_id="s", sku=sku, title_clean=sku, brand_clean="b", gpc_category_code="10000000",
+        gpc_category_name="n", base_price=100.0, effective_price=100.0, unit_price=100.0,
+        unit_measure_standard="count", pack_size=1, stock_status="IN_STOCK", fulfillment_latency_days=1,
+        image_url="", pdp_url="", raw_payload_ref={"cost_of_goods": 60.0},
     )
 
 

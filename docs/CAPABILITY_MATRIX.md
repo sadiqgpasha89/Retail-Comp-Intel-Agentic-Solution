@@ -130,7 +130,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Supervisor with typed state, step budget | partial | `agents/supervisor.py`, `agent_step_budget`, `agent_max_iterations`; no cancellation or time/cost budget |
 | Matcher / Promo / Strategy / Reflection | partial | `agents/*` | Deterministic rules; only the matcher can take a model proposal |
 | Source/discovery worker, Availability verifier, Market-signal agent, Reporting assistant | missing as agents | Availability and signal logic exist as deterministic library code |
-| Prompt-injection resistance | partial | `domain/safety.py`; used by the importer and by the matcher model step | Heuristic scan; other agent inputs are rules only (B-18) |
+| Prompt-injection resistance | partial | `agents/boundary.py` on every agent entry; `tests/integration/test_untrusted_content.py` | Pattern-based, English only (B-18) |
 | Decision policy: recommendations only by default | implemented | See 2.8 |
 
 ## 4. Workflow and 5. Data/storage
@@ -165,7 +165,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | RBAC, tenant isolation, SSO/OIDC | implemented | `api/auth.py`; `tests/integration/test_auth.py` covers each route, token validation, forged headers, cross-tenant access and demo mode. Not tried against a real identity provider; no login screen |
 | Secrets, encryption, key rotation | missing | Environment variables only |
 | Redaction of secrets/PII in logs and LLM context | missing | |
-| Untrusted-content handling | partial | Importer only; see section 3 |
+| Untrusted-content handling | partial | Importer and agent boundary; URL allow-list; strict tool schemas; see TSD section 9 | Heuristic scan; no check of resolved addresses (no fetch exists) |
 | Allowlisted sources, never-permitted actions | implemented | See 2.1 |
 | Retention/deletion policy | missing | Append-only store has no retention job |
 
@@ -212,7 +212,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | B-14 | Load `configs/category_weights.yaml` (currently unused) or delete it | 3 |
 | B-15 | Dependency lock file; CI running the full suite with real packages | 6 |
 | B-16 | Wire the domain libraries (effective price, availability, signals) into the analysis path and UI | 3, 5 |
-| B-18 | Apply `scan_untrusted_text`/`wrap_for_llm` to every text field the agents see; add tool-argument validation | 4, 8 |
+| B-18 | Stronger content screening (more languages, a classifier), and network-level URL checks with the first real adapter | 4, 8 |
 | B-17 | Deployment validation, load tests, backup/restore drill, security review | 6 |
 
 ---

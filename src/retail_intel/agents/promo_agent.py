@@ -5,6 +5,7 @@ from typing import List
 from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
+from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 
@@ -31,11 +32,13 @@ class PromoAgent:
 
     async def dissect_promotions(self, competitor_rec: NormalizedProductRecord) -> PromoDissectionResult:
         """Executes simulated checkout and promotional coupon discovery."""
+        competitor_rec = prepare(competitor_rec)
         raw_ref = competitor_rec.raw_payload_ref or {}
         on_page_coupon = float(raw_ref.get("on_page_coupon", 0.0))
         cart_discount = float(raw_ref.get("cart_discount", 0.0))
 
-        sim_output = self.tools.simulate_checkout_basket(
+        sim_output = self.tools.call(
+            "promo", "simulate_checkout_basket",
             pdp_url=competitor_rec.pdp_url,
             base_price=competitor_rec.base_price,
             on_page_coupon=on_page_coupon,

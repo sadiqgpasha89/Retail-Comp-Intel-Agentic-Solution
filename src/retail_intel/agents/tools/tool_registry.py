@@ -3,10 +3,11 @@
 import time
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from retail_intel.core.logging import get_logger
 from retail_intel.agents.graph.knowledge_graph import RetailKnowledgeGraph
+from retail_intel.agents.tools.schemas import AGENT_TOOLS, TOOL_SCHEMAS
 
 logger = get_logger("agents.tools")
 
@@ -16,7 +17,11 @@ class ToolInvocationRecord(BaseModel):
     arguments: Dict[str, Any]
     output: Any
     duration_ms: float
-    status: str = "SUCCESS"  # "SUCCESS", "ERROR"
+    status: str = "SUCCESS"  # "SUCCESS", "ERROR", "REJECTED"
+
+
+class ToolRejected(ValueError):
+    """The call was refused before the tool ran."""
 
 
 class ToolRegistry:
@@ -122,54 +127,48 @@ class ToolRegistry:
             "unit_price_usd": round(unit_price, 4),
         }
 
+    def call(self, agent: str, tool_name: str, /, **arguments: Any) -> Any:
+        """The only way an agent runs a tool: permission, strict argument validation, execution, record.
+        Raises ToolRejected, and runs nothing, when a check fails."""
+        if tool_name not in AGENT_TOOLS.get(agent, frozenset()):
+            self._record(tool_name, arguments, {"error": f"'{agent}' may not call this tool"}, 0.0, "REJECTED")
+            raise ToolRejected(f"Agent '{agent}' may not call tool '{tool_name}'")
+        return self._run(tool_name, arguments)
+
     def execute_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
-        """Executes tool by name, measures wall-clock latency, and logs audit record."""
-        t0 = time.time()
-        status = "SUCCESS"
-        output: Any = None
+        """Runs a tool by name with the same validation. Returns {"error": ...} when it is refused or fails."""
         try:
-            if tool_name == "inspect_pdp_elements":
-                output = self.inspect_pdp_elements(arguments.get("pdp_url", ""), arguments.get("sku", ""))
-            elif tool_name == "query_retail_knowledge_graph":
-                output = self.query_retail_knowledge_graph(arguments.get("oem_factory_id", ""))
-            elif tool_name == "ocr_nutrition_or_specs_panel":
-                output = self.ocr_nutrition_or_specs_panel(arguments.get("image_url", ""), arguments.get("title", ""))
-            elif tool_name == "simulate_checkout_basket":
-                output = self.simulate_checkout_basket(
-                    arguments.get("pdp_url", ""),
-                    float(arguments.get("base_price", 0.0)),
-                    float(arguments.get("on_page_coupon", 0.0)),
-                    float(arguments.get("cart_discount", 0.0)),
-                )
-            elif tool_name == "verify_fulfillment_inventory":
-                output = self.verify_fulfillment_inventory(
-                    arguments.get("competitor_sku", ""),
-                    int(arguments.get("latency_days", 2)),
-                    arguments.get("stock_status", "IN_STOCK"),
-                )
-            elif tool_name == "calculate_unit_price":
-                output = self.calculate_unit_price(
-                    float(arguments.get("effective_price", 0.0)),
-                    int(arguments.get("pack_size", 1)),
-                    arguments.get("unit_measure", "count"),
-                )
-            else:
-                raise ValueError(f"Unknown tool requested: {tool_name}")
+            return self._run(tool_name, arguments)
+        except Exception as exc:
+            return {"error": str(exc)}
 
-            self.tool_success_count += 1
-        except Exception as ex:
-            status = "ERROR"
-            self.tool_error_count += 1
-            output = {"error": str(ex)}
-            logger.error("Tool execution failed", tool=tool_name, err=str(ex))
-
-        duration_ms = (time.time() - t0) * 1000
-        record = ToolInvocationRecord(
-            tool_name=tool_name,
-            arguments=arguments,
-            output=output,
-            duration_ms=round(duration_ms, 2),
-            status=status,
-        )
-        self.invocation_history.append(record)
+    def _run(self, tool_name: str, arguments: Dict[str, Any]) -> Any:
+        schema = TOOL_SCHEMAS.get(tool_name)
+        t0 = time.time()
+        try:
+            if schema is None:
+                raise ToolRejected(f"Unknown tool requested: {tool_name[:80]}")
+            try:
+                checked = schema.model_validate(arguments)
+            except ValidationError as exc:
+                problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+                raise ToolRejected(f"Arguments of '{tool_name}' were refused: {problems}")
+            output = getattr(self, tool_name)(**checked.model_dump())
+        except Exception as exc:
+            status = "REJECTED" if isinstance(exc, ToolRejected) else "ERROR"
+            self._record(tool_name, arguments, {"error": str(exc)}, (time.time() - t0) * 1000, status)
+            logger.error("Tool call failed", tool=tool_name[:80], status=status)
+            raise
+        self._record(tool_name, arguments, output, (time.time() - t0) * 1000, "SUCCESS")
         return output
+
+    def _record(self, tool_name: str, arguments: Dict[str, Any], output: Any, duration_ms: float, status: str) -> None:
+        if status == "SUCCESS":
+            self.tool_success_count += 1
+        else:
+            self.tool_error_count += 1
+        self.invocation_history.append(ToolInvocationRecord(
+            tool_name=tool_name, arguments=arguments, output=output,
+            duration_ms=round(duration_ms, 2), status=status,
+        ))
+        del self.invocation_history[:-1000]  # bound memory

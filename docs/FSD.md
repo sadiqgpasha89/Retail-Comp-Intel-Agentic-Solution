@@ -114,7 +114,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 
 | ID | Requirement | BR | Status |
 |---|---|---|---|
-| FR-47 | Untrusted text is scanned for instruction-like content, truncated, and wrapped as data when shown to an LLM | 24 | [partial] applied on import and in the matcher model step |
+| FR-47 | Untrusted text is scanned for instruction-like content, truncated, and wrapped as data when shown to an LLM | 24 | [built] on import and at the agent boundary; pattern-based |
 | FR-48 | Role-based access control, tenant isolation, SSO/OIDC | 23 | [built]: OIDC bearer tokens; no login screen; not tried against a real provider |
 | FR-49 | Secrets in a secrets manager; redaction of secrets and confidential cost data in logs and LLM context | 23 | [planned] |
 
@@ -213,6 +213,6 @@ The plan's twelve end-to-end scenarios, assessed against what runs today.
 | 7 | Category insight grounded in multiple observations with coverage | **partial** | `category_coverage`, gaps exist; no insight generator |
 | 8 | Pricing recommendation using COGS, assumptions, floors enforced | **met** for the floor and assumptions; **partial** overall | Margin floor, MAP and bounds block approval; ranges need volume and elasticity that the demo lacks, so an explicit gap is shown |
 | 9 | Approval before any downstream write, with audit | **met** (by refusal) | Writes are disabled; approval, dry-run and audit are recorded; no real write path exists to test |
-| 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Import and the matcher model step scan text; outage handling is tested with a fake provider, not a live one |
+| 10 | Prompt-injection resistance, quarantine, rate limiting, LLM outage handling | **partial** | Import and agent boundary quarantine flagged content; outage handling is tested with a fake provider, not a live one |
 | 11 | Golden benchmark with per-category quality, promotion accuracy, hallucination rate, cost | **partial** | Overall accuracy is live (5/8, by match class); per-category quality, promotion accuracy and cost are not measured |
 | 12 | Clean-environment deploy with health, logs, metrics, backup, restore | **not met** | Not performed; deploy scaffolds are unvalidated |

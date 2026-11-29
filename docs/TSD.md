@@ -193,6 +193,7 @@ All settings come from environment variables or `.env` (see `.env.example`).
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | empty | No key: no model calls. A key without a model name stops the startup |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_ATTEMPTS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_MAX_CALLS_PER_HOUR` | 10, 2, 512, 100 | Bounds per attempt, per analysis, per answer, and per tenant and process |
 | `ALLOWED_ORIGINS` | localhost | CORS allow-list |
+| `TOOL_ALLOWED_DOMAINS` | `example` | Domains allowed in listing URLs and tool destinations |
 
 ## 8. Build, run, test
 
@@ -228,11 +229,23 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 | Demo mode | No login. Requires a loopback client, a local `Host`, a local `Origin` if present, and no proxy headers. Do not put a proxy in front of it: a proxy that adds no forwarding header looks local |
 | Dashboard in `oidc` mode | No login screen. Put it behind an identity-aware proxy that adds the `Authorization` header |
 | Terraform | Sets `APP_ENV=production`, `AUTH_MODE=oidc` and the provider values. Cloud Run public invoker stays opt-in (`allow_public_access=false`) |
-| Input handling | 5 MB import cap; row validation; injection scan on import. Agents do not yet scan or wrap source text |
+| Input handling | 5 MB import cap; row validation; injection scan on import and at the agent boundary (below) |
 | Secrets | Environment variables only; no manager integration; no log redaction |
 | Storage | SQLite file is unencrypted; use disk encryption |
 | Tamper evidence | Hash chain plus append-only triggers; not tamper-proof |
 | Dependencies | Not locked or scanned |
+
+### Untrusted content and tools (threat model)
+
+| Threat from catalog text or a model | Control | Residual risk |
+|---|---|---|
+| Instructions, role changes, prompt requests, tool-call markup, hidden HTML or Unicode | `agents/boundary.prepare` scans each string and key before an agent reads it. A flagged listing or product goes to human review, and no model sees it | The scan is a list of English patterns. New wording or another language can pass |
+| Oversized content | Strings are cut to 4000 characters; mappings and lists to 100 entries and 5 levels; both are flagged | The API accepts large request bodies before this step |
+| Malicious or unapproved URL | Only site-relative paths and `https` on `TOOL_ALLOWED_DOMAINS`, without credentials or another port. Others are removed and flagged | No network fetch exists. A real adapter must also check resolved addresses and redirects |
+| Unknown tool or bad arguments | Allow-list with strict schemas (`agents/tools/schemas.py`): no extra keys, no type coercion, ranges. A refused call runs nothing | |
+| An agent using a tool it does not need | Each agent has its own tool set | The check trusts the agent name in application code |
+| Model text that tries to act | The model has no tool access. Its answer has three fields and cannot strengthen a match. All tools only read or calculate | |
+| Rewriting evidence | Agents get a cleaned copy. The stored source record is unchanged | Stored evidence and the catalog API still hold the hostile text; a UI must escape it |
 
 ## 10. Deployment
 

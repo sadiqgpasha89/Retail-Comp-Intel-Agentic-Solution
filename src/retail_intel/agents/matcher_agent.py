@@ -8,7 +8,8 @@ from retail_intel.core.logging import get_logger
 from retail_intel.core.providers import BaseLLMProvider, get_llm_provider
 from retail_intel.agents.llm_arbiter import LLMInvocation, MatcherArbiter
 from retail_intel.domain.safety import clean_text
-from retail_intel.agents.tools.tool_registry import ToolRegistry
+from retail_intel.agents.boundary import prepare
+from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
 from retail_intel.agents.reflection import ReflectionEngine, ReflectionVerdict
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 
@@ -43,6 +44,8 @@ class MatcherAgent:
         initial_tau: float,
     ) -> MatcherResolution:
         """Applies the rules, then asks the model (when configured) for a second opinion on the match type."""
+        competitor_rec = prepare(competitor_rec)
+        candidate_internal_rec = prepare(candidate_internal_rec)
         rules = self._apply_rules(competitor_rec, candidate_internal_rec, initial_tau)
         proposal, call = await self.arbiter.propose(
             competitor_rec, candidate_internal_rec, initial_tau, rules.match_type)
@@ -72,7 +75,10 @@ class MatcherAgent:
         shared_oem_found = False
         if oem_id:
             tools_executed.append("query_retail_knowledge_graph")
-            affiliations = self.tools.query_retail_knowledge_graph(oem_id)
+            try:
+                affiliations = self.tools.call("matcher", "query_retail_knowledge_graph", oem_factory_id=oem_id)
+            except ToolRejected:
+                affiliations = []  # an invalid identifier is not evidence
             for aff in affiliations:
                 if aff.get("product_id") == candidate_internal_rec.sku:
                     shared_oem_found = True
@@ -82,8 +88,9 @@ class MatcherAgent:
         ocr_result = None
         if "pack" in competitor_rec.title_clean.lower() or "2026" in competitor_rec.title_clean.lower():
             tools_executed.append("ocr_nutrition_or_specs_panel")
-            ocr_result = self.tools.ocr_nutrition_or_specs_panel(
-                competitor_rec.image_url, competitor_rec.title_clean
+            ocr_result = self.tools.call(
+                "matcher", "ocr_nutrition_or_specs_panel",
+                image_url=competitor_rec.image_url, title=competitor_rec.title_clean,
             )
 
         # 3. Apply Reflection & Self-Correction

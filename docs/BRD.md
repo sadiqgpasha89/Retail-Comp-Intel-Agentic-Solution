@@ -112,7 +112,7 @@ Each requirement has an ID used in the FSD for traceability.
 |---|---|---|---|
 | False equivalence leads to a wrong price decision | High | Hard-conflict guard, review routing, false-positive tracking, human approval | Matching is currently heuristic; benchmark is 8 cases |
 | Unauthorised or disallowed collection | High | Compliance gate, permission register, never-permitted actions | No live adapter yet to enforce against |
-| Prompt injection from competitor content | High | Scan/quarantine on import and before the model step; LLM output is advisory and bounded | Heuristic scan; the model path is untested against the live service |
+| Prompt injection from competitor content | High | Scan and quarantine on import and before the agents; typed tools; model output is bounded | Pattern-based scan; the model path is untested against the live service |
 | Fabricated or inflated metrics erode trust | High | Metrics report only measured values; capability matrix; eval is live | Demo impact figures remain illustrative |
 | Authentication not proven with a real provider | Medium | OIDC token validation and route roles are tested with local keys; terraform public access defaults off | Test with the chosen provider before any shared deployment |
 | Over-reliance on automation | Medium | Recommendations only; approval and policy gates; dry-run | |
