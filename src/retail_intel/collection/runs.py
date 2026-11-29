@@ -26,7 +26,7 @@ _RATE_WINDOW = timedelta(seconds=60)
 class RunStatus(str, Enum):
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
-    WAITING = "WAITING"          # a later attempt, after a failure or for the rate limit
+    WAITING = "WAITING"  # a later attempt, after a failure or for the rate limit
     SUCCEEDED = "SUCCEEDED"
     DEAD_LETTER = "DEAD_LETTER"  # failed for good; a person must look and may retry
     CANCELLED = "CANCELLED"
@@ -38,7 +38,7 @@ ACTIVE = {RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.WAITING}
 class CollectionRun(BaseModel):
     run_id: str
     source_id: str
-    trigger: str                  # "manual" or "schedule"
+    trigger: str  # "manual" or "schedule"
     requested_by: str
     status: RunStatus = RunStatus.QUEUED
     created_at: datetime
@@ -71,6 +71,7 @@ class CollectionRun(BaseModel):
 
 class SourceCursor(BaseModel):
     """Per-source state: the incremental watermark, the last schedule time and recent requests."""
+
     watermark: Optional[str] = None
     scheduled_from: Optional[datetime] = None
     requests: List[datetime] = Field(default_factory=list)
@@ -85,8 +86,9 @@ def _now() -> datetime:
 
 
 class CollectionService:
-    def __init__(self, state, adapter: Optional[PartnerFeedAdapter] = None,
-                 clock: Callable[[], datetime] = _now) -> None:
+    def __init__(
+        self, state, adapter: Optional[PartnerFeedAdapter] = None, clock: Callable[[], datetime] = _now
+    ) -> None:
         self.state, self.adapter, self.clock = state, adapter or PartnerFeedAdapter(), clock
         self.runs = state.observations.documents("collection_run", CollectionRun)
         self.cursors = state.observations.documents("collection_source", SourceCursor)
@@ -105,8 +107,7 @@ class CollectionService:
         return source
 
     def _audit(self, actor: str, action: str, run: CollectionRun, **details) -> None:
-        self.state.audit_log.record(actor, action, "collection_run", run.run_id,
-                                    {"source": run.source_id, **details})
+        self.state.audit_log.record(actor, action, "collection_run", run.run_id, {"source": run.source_id, **details})
 
     # ---- queue --------------------------------------------------------------------------------------------------
     def enqueue(self, source_id: str, actor: str, trigger: str = "manual") -> CollectionRun:
@@ -117,9 +118,15 @@ class CollectionService:
                 if run.source_id == source_id and run.status in ACTIVE:
                     return run
             now = self.clock()
-            run = CollectionRun(run_id=f"run_{uuid.uuid4().hex}", source_id=source_id, trigger=trigger,
-                                requested_by=actor, created_at=now, not_before=now,
-                                since=self.cursors.get(source_id, SourceCursor()).watermark)
+            run = CollectionRun(
+                run_id=f"run_{uuid.uuid4().hex}",
+                source_id=source_id,
+                trigger=trigger,
+                requested_by=actor,
+                created_at=now,
+                not_before=now,
+                since=self.cursors.get(source_id, SourceCursor()).watermark,
+            )
             run.note(now, f"queued ({trigger})")
             self.runs[run.run_id] = run
             self._audit(actor, "collection_queued", run)
@@ -241,8 +248,9 @@ class CollectionService:
             self._fail(run_id, worker_id, f"unexpected {type(exc).__name__}", transient=True)
         return self.runs[run_id]
 
-    def _fail(self, run_id: str, worker_id: str, reason: str, *, transient: bool,
-              retry_after: Optional[float] = None) -> None:
+    def _fail(
+        self, run_id: str, worker_id: str, reason: str, *, transient: bool, retry_after: Optional[float] = None
+    ) -> None:
         with self._tx():
             run = self._owned(run_id, worker_id)
             if run is None:
@@ -285,8 +293,16 @@ class CollectionService:
             source = self._collectable(run.source_id)  # revoked during the request: keep nothing
             evidence_uri, _ = self.state.observations.put_evidence(content, "application/json")
             result = import_listings(
-                content, "json", source, tenant_id=self.state.tenant_id, run_id=run_id, evidence_uri=evidence_uri,
-                method=CollectionMethod.PARTNER_FEED, source_url=source.feed.url, parser_version="partner-feed-1")
+                content,
+                "json",
+                source,
+                tenant_id=self.state.tenant_id,
+                run_id=run_id,
+                evidence_uri=evidence_uri,
+                method=CollectionMethod.PARTNER_FEED,
+                source_url=source.feed.url,
+                parser_version="partner-feed-1",
+            )
             stored = sum(self.state.observations.append_observation(o) for o in result.observations)
             report = sync_listings(self.state, source, [o.listing_id for o in result.observations if o.is_usable])
             run.pages += 1
@@ -294,8 +310,9 @@ class CollectionService:
             run.observations_stored += stored
             run.observations_duplicate += len(result.observations) - stored
             run.rows_rejected += len(result.rejected)
-            run.rejections = (run.rejections + [
-                f"page {run.pages} row {r.row}: {r.reason}"[:300] for r in result.rejected])[:200]
+            run.rejections = (
+                run.rejections + [f"page {run.pages} row {r.row}: {r.reason}"[:300] for r in result.rejected]
+            )[:200]
             run.rows_quarantined += len(result.quarantined_rows)
             run.listings_added += report.added
             run.listings_updated += report.updated

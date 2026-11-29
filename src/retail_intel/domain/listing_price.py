@@ -16,8 +16,18 @@ from pydantic import BaseModel, Field, ValidationError
 
 from retail_intel.domain.availability import Availability, AvailabilityState, classify_availability
 from retail_intel.domain.pricing import (
-    Condition, DiscountKind, EffectivePrice, FxError, FxRates, Offer, OfferType, PriceBasis, TaxTreatment,
-    compute_effective_price, convert, money,
+    Condition,
+    DiscountKind,
+    EffectivePrice,
+    FxError,
+    FxRates,
+    Offer,
+    OfferType,
+    PriceBasis,
+    TaxTreatment,
+    compute_effective_price,
+    convert,
+    money,
 )
 
 CATALOG_CURRENCY = "USD"  # the internal catalog is priced in this currency; comparisons happen in it
@@ -27,6 +37,7 @@ PURCHASABLE = frozenset({AvailabilityState.IN_STOCK, AvailabilityState.LOW_STOCK
 
 class QuoteRequest(BaseModel):
     """What the caller asks to be priced. The default is one listing, offers open to every shopper, no shipping."""
+
     quantity: int = Field(default=1, ge=1, le=1000)
     assume_conditions: Set[Condition] = Field(default_factory=set)
     include_shipping: bool = False
@@ -35,24 +46,24 @@ class QuoteRequest(BaseModel):
 class FxUsed(BaseModel):
     from_currency: str
     to_currency: str
-    rate: Decimal           # units of to_currency for 1 unit of from_currency
+    rate: Decimal  # units of to_currency for 1 unit of from_currency
     as_of: datetime
     source: str
 
 
 class PriceQuote(BaseModel):
     comparable: bool
-    currency: str = CATALOG_CURRENCY                  # currency of the amounts below
-    source_currency: str = CATALOG_CURRENCY           # currency of the listing and of `breakdown`
-    effective_price: Optional[Decimal] = None         # per listing, after offers
-    per_item_price: Optional[Decimal] = None          # per single item of the pack
+    currency: str = CATALOG_CURRENCY  # currency of the amounts below
+    source_currency: str = CATALOG_CURRENCY  # currency of the listing and of `breakdown`
+    effective_price: Optional[Decimal] = None  # per listing, after offers
+    per_item_price: Optional[Decimal] = None  # per single item of the pack
     pack_size: int = 1
     quantity: int = 1
     breakdown: Optional[EffectivePrice] = None
     offer_types: Dict[str, OfferType] = Field(default_factory=dict)
     fx: Optional[FxUsed] = None
     flags: List[str] = Field(default_factory=list)
-    gap: Optional[str] = None                         # why there is no comparable price
+    gap: Optional[str] = None  # why there is no comparable price
 
     def for_pack(self, pack_size: int) -> Optional[Decimal]:
         """The price of `pack_size` items at this listing's per-item price, so that unlike packs compare."""
@@ -71,8 +82,16 @@ def legacy_offers(raw: Mapping[str, Any]) -> List[Dict[str, Any]]:
     ):
         amount = _decimal(raw.get(field))
         if amount is not None and amount > 0:
-            out.append({"offer_id": f"legacy-{field}", "offer_type": offer_type, "kind": DiscountKind.AMOUNT_OFF,
-                        "value": amount, "conditions": conditions, "description": label})
+            out.append(
+                {
+                    "offer_id": f"legacy-{field}",
+                    "offer_type": offer_type,
+                    "kind": DiscountKind.AMOUNT_OFF,
+                    "value": amount,
+                    "conditions": conditions,
+                    "description": label,
+                }
+            )
     return out
 
 
@@ -100,13 +119,13 @@ def _offers(raw: Mapping[str, Any], flags: List[str]) -> List[Offer]:
     if len(given) > MAX_OFFERS:
         flags.append("OFFERS_TRUNCATED")
     offers: Dict[str, Offer] = {}
-    for item in (given[:MAX_OFFERS] if given else legacy_offers(raw)):
+    for item in given[:MAX_OFFERS] if given else legacy_offers(raw):
         try:
             offer = Offer.model_validate(item)
             if offer.value < 0 or offer.offer_id in offers:
                 raise ValueError("negative or repeated offer")
         except (ValidationError, ValueError, TypeError, ArithmeticError):
-            flags.append("OFFER_INVALID")   # not applied: the price is never lower than the evidence supports
+            flags.append("OFFER_INVALID")  # not applied: the price is never lower than the evidence supports
             continue
         # A window without a time zone cannot be compared with the evaluation time.
         for name in ("valid_from", "valid_to"):
@@ -117,16 +136,21 @@ def _offers(raw: Mapping[str, Any], flags: List[str]) -> List[Offer]:
     return list(offers.values())
 
 
-def quote_listing(raw: Mapping[str, Any], *, price_field: str = "scraped_base_price",
-                  fx: Optional[FxRates] = None, request: Optional[QuoteRequest] = None,
-                  at: Optional[datetime] = None) -> PriceQuote:
+def quote_listing(
+    raw: Mapping[str, Any],
+    *,
+    price_field: str = "scraped_base_price",
+    fx: Optional[FxRates] = None,
+    request: Optional[QuoteRequest] = None,
+    at: Optional[datetime] = None,
+) -> PriceQuote:
     """Prices one catalog record. `price_field` holds the selling price before offers."""
     request = request or QuoteRequest()
     flags: List[str] = []
     currency = str(raw.get("currency") or "").strip().upper()
     if not currency:
         currency = CATALOG_CURRENCY
-        flags.append("CURRENCY_ASSUMED")    # the record names none; shown wherever the price is shown
+        flags.append("CURRENCY_ASSUMED")  # the record names none; shown wherever the price is shown
     pack = max(1, _whole(raw.get("pack_size")) or 1)
     base = {"source_currency": currency, "pack_size": pack, "quantity": request.quantity}
 
@@ -144,12 +168,19 @@ def quote_listing(raw: Mapping[str, Any], *, price_field: str = "scraped_base_pr
     offers = _offers(raw, flags)
     try:
         breakdown = compute_effective_price(
-            list_price=price, currency=currency, offers=offers, quantity=request.quantity, pack_size=pack,
+            list_price=price,
+            currency=currency,
+            offers=offers,
+            quantity=request.quantity,
+            pack_size=pack,
             shipping_fee=_decimal(raw.get("shipping_fee")),
             free_shipping_threshold=_decimal(raw.get("free_shipping_threshold")),
-            include_shipping=request.include_shipping, tax_treatment=treatment, tax_rate=tax_rate,
+            include_shipping=request.include_shipping,
+            tax_treatment=treatment,
+            tax_rate=tax_rate,
             basis=PriceBasis.ASSUMING_ELIGIBLE if request.assume_conditions else PriceBasis.GENERAL,
-            assume_conditions=frozenset(request.assume_conditions), at=at or datetime.now(timezone.utc),
+            assume_conditions=frozenset(request.assume_conditions),
+            at=at or datetime.now(timezone.utc),
         )
     except (ValueError, ArithmeticError) as exc:
         return gap(f"the price cannot be calculated ({exc})", "PRICE_INVALID")
@@ -172,9 +203,14 @@ def quote_listing(raw: Mapping[str, Any], *, price_field: str = "scraped_base_pr
         used = FxUsed(from_currency=currency, to_currency=CATALOG_CURRENCY, rate=rate, as_of=fx.as_of, source=fx.source)
         flags.append("FX_CONVERTED")
     return PriceQuote(
-        comparable=True, effective_price=money(total / request.quantity),
-        per_item_price=money(total / (request.quantity * pack)), breakdown=breakdown, fx=used,
-        flags=sorted(set(flags)), **base)
+        comparable=True,
+        effective_price=money(total / request.quantity),
+        per_item_price=money(total / (request.quantity * pack)),
+        breakdown=breakdown,
+        fx=used,
+        flags=sorted(set(flags)),
+        **base,
+    )
 
 
 def listing_availability(raw: Mapping[str, Any]) -> Availability:

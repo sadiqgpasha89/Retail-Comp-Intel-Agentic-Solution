@@ -1,7 +1,6 @@
 """Versioned prompt templates for multi-agent reasoning and orchestration."""
 
 
-
 class PromptRegistry:
     """Versioned prompt templates for autonomous retail agents."""
 

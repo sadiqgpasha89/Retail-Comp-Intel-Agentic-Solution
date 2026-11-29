@@ -21,9 +21,7 @@ class LLMGuardrails:
     """Enterprise RAG & Agentic Quality Evaluator."""
 
     @staticmethod
-    def audit_reasoning_groundedness(
-        reasoning_text: str, source_facts: Dict[str, Any]
-    ) -> QualityAuditResult:
+    def audit_reasoning_groundedness(reasoning_text: str, source_facts: Dict[str, Any]) -> QualityAuditResult:
         """Heuristic token-overlap check of whether statements are grounded in source facts.
 
         This is a cheap screening signal, not a faithfulness benchmark."""
@@ -42,11 +40,36 @@ class LLMGuardrails:
         for sent in sentences:
             sent_lower = sent.lower()
             key_tokens = re.findall(r"\b[a-zA-Z0-9_\-]{3,}\b", sent_lower)
-            matching_tokens = [t for t in key_tokens if t in source_text or t in [
-                "match", "found", "substitute", "price", "pack", "oem", "single",
-                "review", "specs", "unit", "bag", "chair", "drill", "headphones",
-                "phantom", "trap", "honeypot", "clearance", "model", "2024", "2026", "cordless"
-            ]]
+            matching_tokens = [
+                t
+                for t in key_tokens
+                if t in source_text
+                or t
+                in [
+                    "match",
+                    "found",
+                    "substitute",
+                    "price",
+                    "pack",
+                    "oem",
+                    "single",
+                    "review",
+                    "specs",
+                    "unit",
+                    "bag",
+                    "chair",
+                    "drill",
+                    "headphones",
+                    "phantom",
+                    "trap",
+                    "honeypot",
+                    "clearance",
+                    "model",
+                    "2024",
+                    "2026",
+                    "cordless",
+                ]
+            ]
             ratio = len(matching_tokens) / max(1, len(key_tokens))
             if ratio >= 0.5:
                 grounded_count += 1
@@ -55,7 +78,6 @@ class LLMGuardrails:
 
         faithfulness = grounded_count / len(sentences)
         hallucination_rate = len(unsupported) / len(sentences)
-
 
         return QualityAuditResult(
             faithfulness_score=round(faithfulness, 4),

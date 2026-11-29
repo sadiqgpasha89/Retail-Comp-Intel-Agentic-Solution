@@ -22,7 +22,8 @@ from retail_intel.api.middleware import CorrelationIDMiddleware
 from retail_intel.api.schemas import HealthResponse
 from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPipeline
 from retail_intel.data_engineering.normalization.normalization_pipeline import (
-    NormalizationPipeline, NormalizedProductRecord,
+    NormalizationPipeline,
+    NormalizedProductRecord,
 )
 from retail_intel.data_engineering.feature_store.feature_store import FeatureStore
 from retail_intel.data_engineering.stream.stream_broker import StreamBroker
@@ -98,6 +99,7 @@ class ApplicationState:
     and recommendations. The vector index, GTIN index and graph are caches rebuilt from the catalog.
     Metrics, drift statistics and fault simulations stay in one process and end with it.
     """
+
     def __init__(self, tenant_id: str = settings.tenant_id):
         self.tenant_id = tenant_id
         self.chaos_events: List[Dict[str, Any]] = []
@@ -123,28 +125,30 @@ class ApplicationState:
 
         # Governed domain layer: immutable observations, hash-chained audit, recommendation lifecycle.
         self.observations = ObservationStore(_observation_db_path(tenant_id))
-        self.audit_log = AuditLog(sink=self.observations)      # append-only table, hash-chained
+        self.audit_log = AuditLog(sink=self.observations)  # append-only table, hash-chained
         self.source_registry = SourceRegistry(self.observations.documents("source", CompetitorSource))
         self.hitl_queue = HITLReviewQueue(
-            self.observations.documents("hitl_task", HITLTask), self.observations.transaction)
+            self.observations.documents("hitl_task", HITLTask), self.observations.transaction
+        )
         self.match_decisions = self.observations.documents("match_decision", MatchDecision)
         self._fx = self.observations.documents("fx_rates", FxRates)
         self._economics = self.observations.documents("sku_economics", SkuEconomics)
         self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
         self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
-        self.catalog_version: Optional[str] = None             # version that the caches were built from
+        self.catalog_version: Optional[str] = None  # version that the caches were built from
         self.catalog_has_graph = False
         self.workflow = RecommendationWorkflow(
             audit=self.audit_log,
-            policy=PolicyEngine(PolicyConfig(
-                min_margin_pct=Decimal(str(settings.min_gross_margin_pct)),
-                max_change_pct=Decimal(str(settings.max_price_change_pct)),
-            )),
+            policy=PolicyEngine(
+                PolicyConfig(
+                    min_margin_pct=Decimal(str(settings.min_gross_margin_pct)),
+                    max_change_pct=Decimal(str(settings.max_price_change_pct)),
+                )
+            ),
             store=self.observations,
-            integration=None,                      # no write integration is shipped (ADR-007)
+            integration=None,  # no write integration is shipped (ADR-007)
             writes_enabled=settings.writes_enabled,
         )
-
 
     def fx_rates(self) -> Optional[FxRates]:
         """The rate table that an administrator supplied, or None. No rate is ever assumed."""
@@ -154,8 +158,13 @@ class ApplicationState:
         with self.observations.transaction():
             uri, _ = self.observations.put_evidence(rates.model_dump_json())
             self._fx["current"] = rates
-            self.audit_log.record(actor, "fx_rates_set", "fx_rates", "current", {
-                "base": rates.base, "source": rates.source, "as_of": rates.as_of.isoformat(), "evidence": uri})
+            self.audit_log.record(
+                actor,
+                "fx_rates_set",
+                "fx_rates",
+                "current",
+                {"base": rates.base, "source": rates.source, "as_of": rates.as_of.isoformat(), "evidence": uri},
+            )
 
     def quote(self, listing: Dict[str, Any], request: Optional[QuoteRequest] = None) -> PriceQuote:
         """The canonical price of a competitor catalog record."""
@@ -163,8 +172,13 @@ class ApplicationState:
 
     def signals(self, listing_id: str) -> ListingSignals:
         item = self.competitor_raw_dict.get(listing_id) or {}
-        return listing_signals(self.observations, tenant_id=self.tenant_id, listing_id=listing_id,
-                               competitor_id=item.get("competitor_id"), fx=self.fx_rates())
+        return listing_signals(
+            self.observations,
+            tenant_id=self.tenant_id,
+            listing_id=listing_id,
+            competitor_id=item.get("competitor_id"),
+            fx=self.fx_rates(),
+        )
 
     def comparable_prices(self) -> List[float]:
         quotes = (self.quote(item) for item in self.competitor_raw_list)
@@ -176,11 +190,21 @@ class ApplicationState:
     def set_economics(self, sku: str, given: SkuEconomicsInput, actor: str) -> SkuEconomics:
         with self.observations.transaction():
             uri, _ = self.observations.put_evidence({"internal_sku": sku, **given.model_dump(mode="json")})
-            record = SkuEconomics(**given.model_dump(), internal_sku=sku, recorded_by=actor,
-                                  recorded_at=datetime.now(timezone.utc), evidence_ref=uri)
+            record = SkuEconomics(
+                **given.model_dump(),
+                internal_sku=sku,
+                recorded_by=actor,
+                recorded_at=datetime.now(timezone.utc),
+                evidence_ref=uri,
+            )
             self._economics[sku] = record
-            self.audit_log.record(actor, "sku_economics_set", "sku_economics", sku, {
-                "source": record.source, "period_end": record.period_end.isoformat(), "evidence": uri})
+            self.audit_log.record(
+                actor,
+                "sku_economics_set",
+                "sku_economics",
+                sku,
+                {"source": record.source, "period_end": record.period_end.isoformat(), "evidence": uri},
+            )
         return record
 
     def unit_cost(self, raw: Dict[str, Any]) -> Optional[float]:
@@ -195,15 +219,24 @@ class ApplicationState:
                 uri, _ = self.observations.put_evidence(payload)
                 decision.evidence.append(MatchEvidence(kind=kind, detail="Source record", reference=uri))
             self.match_decisions[decision.decision_id] = decision
-            self.audit_log.record("pipeline", "match_decision", "match_decision", decision.decision_id, {
-                "listing": decision.competitor_listing_id, "class": decision.match_class.value,
-            })
+            self.audit_log.record(
+                "pipeline",
+                "match_decision",
+                "match_decision",
+                decision.decision_id,
+                {
+                    "listing": decision.competitor_listing_id,
+                    "class": decision.match_class.value,
+                },
+            )
 
-    def publish_catalog(self, internal: List[Dict[str, Any]], competitor: List[Dict[str, Any]],
-                        build_graph: bool = False) -> int:
+    def publish_catalog(
+        self, internal: List[Dict[str, Any]], competitor: List[Dict[str, Any]], build_graph: bool = False
+    ) -> int:
         """Makes a new catalog current for all processes. Returns the number of indexed internal products."""
-        snapshot = CatalogSnapshot(version=uuid.uuid4().hex, internal=internal, competitor=competitor,
-                                   build_graph=build_graph)
+        snapshot = CatalogSnapshot(
+            version=uuid.uuid4().hex, internal=internal, competitor=competitor, build_graph=build_graph
+        )
         self._apply_catalog(snapshot)  # first, so that a catalog that cannot be indexed is never stored
         with self.observations.transaction():
             self._catalogs["current"] = snapshot
@@ -235,22 +268,38 @@ class ApplicationState:
     def _add_catalog_to_graph(self, snapshot: CatalogSnapshot) -> None:
         graph = self.tools.knowledge_graph
         for item in snapshot.internal:
-            graph.add_node(item["sku"], "Internal_SKU", {
-                "title": item["title"], "msrp": item["current_price"], "brand": item["brand"],
-                "category": item.get("canonical_category", "General"),
-            })
+            graph.add_node(
+                item["sku"],
+                "Internal_SKU",
+                {
+                    "title": item["title"],
+                    "msrp": item["current_price"],
+                    "brand": item["brand"],
+                    "category": item.get("canonical_category", "General"),
+                },
+            )
             specs = item.get("specifications", {})
             if oem_id := specs.get("oem_factory_id"):
-                graph.add_node(oem_id, "OEM_Factory", {
-                    "name": specs.get("oem_factory_name", oem_id), "region": specs.get("oem_region", "Global"),
-                })
+                graph.add_node(
+                    oem_id,
+                    "OEM_Factory",
+                    {
+                        "name": specs.get("oem_factory_name", oem_id),
+                        "region": specs.get("oem_region", "Global"),
+                    },
+                )
                 graph.add_edge(item["sku"], oem_id, "MANUFACTURED_BY", {})
         for item in snapshot.competitor:
             price = self.quote(item).effective_price
-            graph.add_node(item["competitor_sku"], "Competitor_SKU", {
-                "title": item["title"], "effective_price": None if price is None else float(price),
-                "competitor": item["competitor_name"],
-            })
+            graph.add_node(
+                item["competitor_sku"],
+                "Competitor_SKU",
+                {
+                    "title": item["title"],
+                    "effective_price": None if price is None else float(price),
+                    "competitor": item["competitor_name"],
+                },
+            )
             if oem_id := item.get("specifications", {}).get("oem_factory_id"):
                 graph.add_edge(item["competitor_sku"], oem_id, "MANUFACTURED_BY", {})
 
@@ -277,8 +326,12 @@ async def load_tenant_states() -> Dict[str, ApplicationState]:
                 state.refresh_catalog()
             else:
                 state.publish_catalog(internal_raw, competitor_raw)
-        logger.info("Catalog loaded", tenant=tenant_id, internal=len(state.internal_records),
-                    competitor=len(state.competitor_raw_list))
+        logger.info(
+            "Catalog loaded",
+            tenant=tenant_id,
+            internal=len(state.internal_records),
+            competitor=len(state.competitor_raw_list),
+        )
 
         states[tenant_id] = state
     return states
@@ -325,8 +378,17 @@ def create_app() -> FastAPI:
 
     # 3. API Routers. Authentication applies to each router, so a new route cannot be public by mistake.
     for router in (
-        intelligence_router, catalog_router, metrics_router, drift_router, hitl_router,
-        graph_router, pipelines_router, recommendations_router, chaos_router, governance_router, collection_router,
+        intelligence_router,
+        catalog_router,
+        metrics_router,
+        drift_router,
+        hitl_router,
+        graph_router,
+        pipelines_router,
+        recommendations_router,
+        chaos_router,
+        governance_router,
+        collection_router,
     ):
         _app.include_router(router, dependencies=[Depends(authenticate), Depends(refresh_tenant_catalog)])
 
@@ -346,11 +408,7 @@ def create_app() -> FastAPI:
     if static_dir.exists():
         _app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
-    jinja_env = (
-        Environment(loader=FileSystemLoader(str(templates_dir)))
-        if templates_dir.exists()
-        else None
-    )
+    jinja_env = Environment(loader=FileSystemLoader(str(templates_dir))) if templates_dir.exists() else None
 
     @_app.get("/health", response_model=HealthResponse, response_model_exclude_none=True)
     async def health_check(request: Request):
@@ -373,10 +431,12 @@ def create_app() -> FastAPI:
         """Serves the glassmorphic single-page frontend application."""
         if jinja_env:
             template = jinja_env.get_template("index.html")
-            return HTMLResponse(template.render(
-                app_name="AURORA | Retail Competitor Intelligence",
-                execution_mode=settings.execution_mode.value,
-            ))
+            return HTMLResponse(
+                template.render(
+                    app_name="AURORA | Retail Competitor Intelligence",
+                    execution_mode=settings.execution_mode.value,
+                )
+            )
         return HTMLResponse("<h1>Retail Competitor Intelligence Dashboard (Template loading...)</h1>")
 
     return _app

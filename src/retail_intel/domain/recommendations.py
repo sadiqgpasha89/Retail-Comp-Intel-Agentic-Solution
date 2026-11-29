@@ -59,6 +59,7 @@ class InsufficientInputs(BaseModel):
 
 class FinancialEstimate(BaseModel):
     """A modelled range from supplied inputs. It is not a measured result."""
+
     basis: str = "MODELLED_ESTIMATE"
     currency: str = "USD"
     provenance: Dict[str, str] = Field(default_factory=dict)
@@ -69,8 +70,9 @@ class FinancialEstimate(BaseModel):
     assumptions: List[str]
 
 
-def estimate_from_economics(current_price: Decimal, proposed_price: Decimal,
-                            record: Optional[SkuEconomics], max_age_days: int) -> FinancialEstimate | InsufficientInputs:
+def estimate_from_economics(
+    current_price: Decimal, proposed_price: Decimal, record: Optional[SkuEconomics], max_age_days: int
+) -> FinancialEstimate | InsufficientInputs:
     """The estimate for a price change from the supplied inputs of a recent sales period, or what is missing.
     Catalog values never fill a gap: they have no period and no source."""
     names = ("unit_cost", "weekly_units", "elasticity_low", "elasticity_expected", "elasticity_high")
@@ -79,27 +81,43 @@ def estimate_from_economics(current_price: Decimal, proposed_price: Decimal,
     if record.age_days() > max_age_days:
         return InsufficientInputs(
             missing=list(names),
-            message=f"The supplied period ended {record.period_end}, more than {max_age_days} days ago.")
-    result = estimate_margin_impact(current_price=current_price, proposed_price=proposed_price,
-                                    **{name: getattr(record, name) for name in names})
+            message=f"The supplied period ended {record.period_end}, more than {max_age_days} days ago.",
+        )
+    result = estimate_margin_impact(
+        current_price=current_price, proposed_price=proposed_price, **{name: getattr(record, name) for name in names}
+    )
     if isinstance(result, FinancialEstimate):
         result.provenance = {
-            "source": record.source, "period": f"{record.period_start} to {record.period_end}",
-            "recorded_by": record.recorded_by, "recorded_at": record.recorded_at.isoformat(),
+            "source": record.source,
+            "period": f"{record.period_start} to {record.period_end}",
+            "recorded_by": record.recorded_by,
+            "recorded_at": record.recorded_at.isoformat(),
             "evidence_ref": record.evidence_ref,
         }
         result.assumptions += [f"Inputs: unit cost {record.unit_cost} USD, {record.weekly_units} units per week"]
     return result
 
 
-def estimate_margin_impact(*, current_price: Optional[Decimal], proposed_price: Optional[Decimal], unit_cost: Optional[Decimal],
-                           weekly_units: Optional[Decimal], elasticity_low: Optional[Decimal],
-                           elasticity_expected: Optional[Decimal], elasticity_high: Optional[Decimal]
-                           ) -> FinancialEstimate | InsufficientInputs:
+def estimate_margin_impact(
+    *,
+    current_price: Optional[Decimal],
+    proposed_price: Optional[Decimal],
+    unit_cost: Optional[Decimal],
+    weekly_units: Optional[Decimal],
+    elasticity_low: Optional[Decimal],
+    elasticity_expected: Optional[Decimal],
+    elasticity_high: Optional[Decimal],
+) -> FinancialEstimate | InsufficientInputs:
     """Weekly gross-margin delta for a price change, as a range. Returns InsufficientInputs rather than guessing."""
-    inputs = {"current_price": current_price, "proposed_price": proposed_price, "unit_cost": unit_cost,
-              "weekly_units": weekly_units, "elasticity_low": elasticity_low,
-              "elasticity_expected": elasticity_expected, "elasticity_high": elasticity_high}
+    inputs = {
+        "current_price": current_price,
+        "proposed_price": proposed_price,
+        "unit_cost": unit_cost,
+        "weekly_units": weekly_units,
+        "elasticity_low": elasticity_low,
+        "elasticity_expected": elasticity_expected,
+        "elasticity_high": elasticity_high,
+    }
     missing = [k for k, v in inputs.items() if v is None]
     if missing:
         return InsufficientInputs(missing=missing)
@@ -115,10 +133,16 @@ def estimate_margin_impact(*, current_price: Optional[Decimal], proposed_price: 
     exp = delta(elasticity_expected)  # type: ignore[arg-type]
     q = Decimal("0.01")
     return FinancialEstimate(
-        margin_delta_low=vals[0].quantize(q), margin_delta_expected=exp.quantize(q), margin_delta_high=vals[-1].quantize(q),
-        assumptions=["Constant price elasticity over the horizon", "Competitor prices held constant (no reaction)",
-                     "Unit cost constant; no inventory or supply constraints",
-                     f"Elasticity range supplied by caller: {elasticity_low}..{elasticity_high}"])
+        margin_delta_low=vals[0].quantize(q),
+        margin_delta_expected=exp.quantize(q),
+        margin_delta_high=vals[-1].quantize(q),
+        assumptions=[
+            "Constant price elasticity over the horizon",
+            "Competitor prices held constant (no reaction)",
+            "Unit cost constant; no inventory or supply constraints",
+            f"Elasticity range supplied by caller: {elasticity_low}..{elasticity_high}",
+        ],
+    )
 
 
 class SkuContext(BaseModel):
@@ -139,7 +163,7 @@ class SkuContext(BaseModel):
 
 
 class PolicyConfig(BaseModel):
-    min_margin_pct: Decimal = Decimal("10")       # of price; blocks proposals whose margin falls below this
+    min_margin_pct: Decimal = Decimal("10")  # of price; blocks proposals whose margin falls below this
     max_change_pct: Decimal = Decimal("30")
     allowed_regions: Optional[List[str]] = None
 
@@ -158,7 +182,11 @@ class PolicyEngine:
         v: List[PolicyViolation] = []
         c = self.config
         if rec.currency != ctx.currency:
-            v.append(PolicyViolation(code="CURRENCY_MISMATCH", message=f"Recommendation in {rec.currency}, SKU priced in {ctx.currency}"))
+            v.append(
+                PolicyViolation(
+                    code="CURRENCY_MISMATCH", message=f"Recommendation in {rec.currency}, SKU priced in {ctx.currency}"
+                )
+            )
         if c.allowed_regions is not None and rec.region not in c.allowed_regions:
             v.append(PolicyViolation(code="REGION_NOT_ALLOWED", message=f"Region {rec.region} not in allowed regions"))
         if rec.rec_type == RecType.EVALUATE_PROMOTION and ctx.inventory_units == 0:
@@ -169,13 +197,23 @@ class PolicyEngine:
         if p is None or rec.rec_type not in PRICE_ACTIONS:
             return v
         if ctx.cogs is None:
-            v.append(PolicyViolation(code="COGS_UNKNOWN", message="Cost of goods unknown; margin floor cannot be verified"))
+            v.append(
+                PolicyViolation(code="COGS_UNKNOWN", message="Cost of goods unknown; margin floor cannot be verified")
+            )
         else:
             floor = lowest_allowed_price(ctx.cogs, c.min_margin_pct, ctx.price_floor)
             if p < floor:
-                v.append(PolicyViolation(code="MARGIN_FLOOR", message=f"Proposed {p} is below floor {floor.quantize(Decimal('0.01'))}"))
+                v.append(
+                    PolicyViolation(
+                        code="MARGIN_FLOOR", message=f"Proposed {p} is below floor {floor.quantize(Decimal('0.01'))}"
+                    )
+                )
         if ctx.price_floor is not None and p < ctx.price_floor:
-            v.append(PolicyViolation(code="PRICE_FLOOR", message=f"Proposed {p} is below configured price floor {ctx.price_floor}"))
+            v.append(
+                PolicyViolation(
+                    code="PRICE_FLOOR", message=f"Proposed {p} is below configured price floor {ctx.price_floor}"
+                )
+            )
         if ctx.price_ceiling is not None and p > ctx.price_ceiling:
             v.append(PolicyViolation(code="PRICE_CEILING", message=f"Proposed {p} exceeds ceiling {ctx.price_ceiling}"))
         if ctx.map_price is not None and p < ctx.map_price:
@@ -190,21 +228,34 @@ class PolicyEngine:
         v: List[PolicyViolation] = []
         state = ctx.competitor_availability
         if state in (None, AvailabilityState.UNKNOWN):
-            v.append(PolicyViolation(code="COMPETITOR_AVAILABILITY_UNKNOWN",
-                                     message="Competitor availability is unknown; verify it before a price change"))
+            v.append(
+                PolicyViolation(
+                    code="COMPETITOR_AVAILABILITY_UNKNOWN",
+                    message="Competitor availability is unknown; verify it before a price change",
+                )
+            )
         elif state not in PURCHASABLE:
-            v.append(PolicyViolation(code="COMPETITOR_NOT_PURCHASABLE",
-                                     message=f"Competitor listing is {state.value}"))
+            v.append(PolicyViolation(code="COMPETITOR_NOT_PURCHASABLE", message=f"Competitor listing is {state.value}"))
         if ctx.competitor_price is None:
-            v.append(PolicyViolation(code="COMPETITOR_PRICE_NOT_COMPARABLE",
-                                     message="The competitor listing has no comparable price"))
+            v.append(
+                PolicyViolation(
+                    code="COMPETITOR_PRICE_NOT_COMPARABLE", message="The competitor listing has no comparable price"
+                )
+            )
         elif rec.competitor_price is not None and ctx.competitor_price != rec.competitor_price:
-            v.append(PolicyViolation(
-                code="COMPETITOR_PRICE_CHANGED",
-                message=f"Competitor price is now {ctx.competitor_price}, was {rec.competitor_price}"))
+            v.append(
+                PolicyViolation(
+                    code="COMPETITOR_PRICE_CHANGED",
+                    message=f"Competitor price is now {ctx.competitor_price}, was {rec.competitor_price}",
+                )
+            )
         if ctx.competitor_review_reasons:
-            v.append(PolicyViolation(code="SIGNAL_NEEDS_REVIEW",
-                                     message="Unreviewed signals: " + ", ".join(ctx.competitor_review_reasons)))
+            v.append(
+                PolicyViolation(
+                    code="SIGNAL_NEEDS_REVIEW",
+                    message="Unreviewed signals: " + ", ".join(ctx.competitor_review_reasons),
+                )
+            )
         return v
 
 
@@ -239,7 +290,7 @@ class Recommendation(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: Optional[datetime] = None
     decisions: List[DecisionRecord] = Field(default_factory=list)
-    executions: Dict[str, Dict[str, Any]] = Field(default_factory=dict)   # idempotency_key -> result
+    executions: Dict[str, Dict[str, Any]] = Field(default_factory=dict)  # idempotency_key -> result
     outcome: Optional[Dict[str, Any]] = None
 
 
@@ -267,13 +318,20 @@ class WritesDisabled(WorkflowError):
 
 class WriteIntegration(Protocol):
     """Downstream system adapter (repricer, ERP). Not provided by default; see SADR ADR-007."""
+
     def apply(self, rec: Recommendation, idempotency_key: str) -> Dict[str, Any]: ...
 
 
 class RecommendationWorkflow:
-    def __init__(self, audit: AuditLog, policy: Optional[PolicyEngine] = None, store: Optional[ObservationStore] = None,
-                 integration: Optional[WriteIntegration] = None, writes_enabled: bool = False,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+    def __init__(
+        self,
+        audit: AuditLog,
+        policy: Optional[PolicyEngine] = None,
+        store: Optional[ObservationStore] = None,
+        integration: Optional[WriteIntegration] = None,
+        writes_enabled: bool = False,
+        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    ) -> None:
         self.audit, self.policy, self.store = audit, policy or PolicyEngine(), store
         self.integration, self.writes_enabled, self._clock = integration, writes_enabled, clock
         self._recs: Dict[str, Recommendation] = {}  # used only without a store
@@ -291,7 +349,9 @@ class RecommendationWorkflow:
 
     def _save(self, rec: Recommendation) -> None:
         if self.store:
-            self.store.save_recommendation(rec.recommendation_id, rec.tenant_id, rec.status.value, rec.model_dump_json())
+            self.store.save_recommendation(
+                rec.recommendation_id, rec.tenant_id, rec.status.value, rec.model_dump_json()
+            )
         else:
             self._recs[rec.recommendation_id] = rec
 
@@ -326,8 +386,9 @@ class RecommendationWorkflow:
             raise InvalidTransition(f"{rec.recommendation_id} has expired")
         rec.status = to
         rec.decisions.append(DecisionRecord(actor=actor, action=action, at=now, notes=notes))
-        self.audit.record(actor, action, "recommendation", rec.recommendation_id,
-                          {"to": to.value, "notes": notes}, ts=now)
+        self.audit.record(
+            actor, action, "recommendation", rec.recommendation_id, {"to": to.value, "notes": notes}, ts=now
+        )
         self._save(rec)
 
     def _expire(self, rec: Recommendation) -> None:
@@ -340,10 +401,15 @@ class RecommendationWorkflow:
     def propose(self, rec: Recommendation, actor: str = "system") -> Recommendation:
         with self._transaction():
             if existing := self._find(rec.recommendation_id):
-                return existing                                 # idempotent re-proposal
+                return existing  # idempotent re-proposal
             self._save(rec)
-            self.audit.record(actor, "propose", "recommendation", rec.recommendation_id,
-                              {"type": rec.rec_type.value, "sku": rec.internal_sku, "evidence": rec.evidence_ids})
+            self.audit.record(
+                actor,
+                "propose",
+                "recommendation",
+                rec.recommendation_id,
+                {"type": rec.rec_type.value, "sku": rec.internal_sku, "evidence": rec.evidence_ids},
+            )
             return rec
 
     def review(self, rec_id: str, reviewer: str, role: str, notes: str = "") -> Recommendation:
@@ -366,8 +432,13 @@ class RecommendationWorkflow:
                 raise InvalidTransition(f"{rec_id}: approval requires REVIEWED, found {rec.status.value}")
             violations = [x for x in self.policy.check(rec, ctx) if x.blocking]
             if violations:
-                self.audit.record(approver, "approval_blocked", "recommendation", rec_id,
-                                  {"violations": [x.model_dump() for x in violations]})
+                self.audit.record(
+                    approver,
+                    "approval_blocked",
+                    "recommendation",
+                    rec_id,
+                    {"violations": [x.model_dump() for x in violations]},
+                )
                 raise PolicyBlocked(violations)
             self._move(rec, {RecStatus.REVIEWED}, RecStatus.APPROVED, approver, "approve", notes)
             return rec
@@ -391,10 +462,16 @@ class RecommendationWorkflow:
             if rec.status != RecStatus.APPROVED:
                 raise InvalidTransition(f"{rec_id}: execution requires APPROVED, found {rec.status.value}")
             if dry_run:
-                result = {"dry_run": True, "would_apply": {"sku": rec.internal_sku, "price": str(rec.proposed_price),
-                                                            "currency": rec.currency}}
+                result = {
+                    "dry_run": True,
+                    "would_apply": {
+                        "sku": rec.internal_sku,
+                        "price": str(rec.proposed_price),
+                        "currency": rec.currency,
+                    },
+                }
                 self.audit.record(actor, "dry_run", "recommendation", rec_id, result)
-                return result                                   # dry runs are not cached against the key
+                return result  # dry runs are not cached against the key
             if not self.writes_enabled or self.integration is None:
                 self.audit.record(actor, "write_refused", "recommendation", rec_id, {"reason": "writes disabled"})
                 raise WritesDisabled("Downstream writes are disabled or no integration is configured")

@@ -39,10 +39,12 @@ class ImportSummary(BaseModel):
     observations_stored: int
     observations_duplicate: int
     rejected: List[Dict[str, Any]]
-    catalog: Optional[SyncReport] = None   # effect on the catalog that the analysis reads
+    catalog: Optional[SyncReport] = None  # effect on the catalog that the analysis reads
     quarantined_rows: List[int]
     source_id: str
-    note: str = "Rejected rows are reported, never silently repaired; quarantined rows are stored but excluded from decisions."
+    note: str = (
+        "Rejected rows are reported, never silently repaired; quarantined rows are stored but excluded from decisions."
+    )
 
 
 @router.get("/audit", dependencies=[Depends(can_approve)])
@@ -69,8 +71,9 @@ async def list_sources(request: Request, active_only: bool = False):
 
 
 @router.put("/sources/{source_id}")
-async def upsert_source(source_id: str, source: CompetitorSource, request: Request,
-                        principal: Principal = Depends(can_administer)):
+async def upsert_source(
+    source_id: str, source: CompetitorSource, request: Request, principal: Principal = Depends(can_administer)
+):
     """Registers a source. Permission is NOT assumed: `policy.permitted` must be set to true with a documented
     `basis`, otherwise the compliance gate refuses every read from it."""
     if source.source_id != source_id:
@@ -84,14 +87,23 @@ async def upsert_source(source_id: str, source: CompetitorSource, request: Reque
     except (ValueError, FeedError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     state.source_registry.upsert(source)
-    state.audit_log.record(principal.subject, "source_upsert", "source", source_id,
-                           {"type": source.source_type.value, "permitted": source.policy.permitted})
+    state.audit_log.record(
+        principal.subject,
+        "source_upsert",
+        "source",
+        source_id,
+        {"type": source.source_type.value, "permitted": source.policy.permitted},
+    )
     return source.model_dump(mode="json")
 
 
 @router.post("/imports", response_model=ImportSummary)
-async def import_listing_file(request: Request, source_id: str = Query(...), fmt: str = Query(..., pattern="^(csv|json)$"),
-                              principal: Principal = Depends(can_analyze)):
+async def import_listing_file(
+    request: Request,
+    source_id: str = Query(...),
+    fmt: str = Query(..., pattern="^(csv|json)$"),
+    principal: Principal = Depends(can_analyze),
+):
     """Import a CSV/JSON listing file (raw request body) for a registered source."""
     state = get_app_state(request)
     source = state.source_registry.get(source_id)
@@ -105,10 +117,11 @@ async def import_listing_file(request: Request, source_id: str = Query(...), fmt
     run_id = f"imp_{uuid.uuid4().hex[:12]}"
     gate = ComplianceGate()
     try:
-        gate.assert_allowed(source, "read_listing")     # check permission before retaining anything
+        gate.assert_allowed(source, "read_listing")  # check permission before retaining anything
         evidence_uri, _ = state.observations.put_evidence(body, "text/csv" if fmt == "csv" else "application/json")
-        result = import_listings(body, fmt, source, tenant_id=state.tenant_id, run_id=run_id,
-                                 evidence_uri=evidence_uri, gate=gate)
+        result = import_listings(
+            body, fmt, source, tenant_id=state.tenant_id, run_id=run_id, evidence_uri=evidence_uri, gate=gate
+        )
     except ComplianceError as e:
         state.audit_log.record(principal.subject, "import_refused", "source", source_id, {"reason": str(e)})
         raise HTTPException(status_code=403, detail=str(e))
@@ -117,14 +130,29 @@ async def import_listing_file(request: Request, source_id: str = Query(...), fmt
 
     stored = sum(1 for o in result.observations if state.observations.append_observation(o))
     synced = sync_listings(state, source, [o.listing_id for o in result.observations if o.is_usable])
-    state.audit_log.record(principal.subject, "import", "source", source_id,
-                           {"run_id": run_id, "payload_hash": result.payload_hash, "rows": result.rows_total,
-                            "stored": stored, "rejected": len(result.rejected)})
+    state.audit_log.record(
+        principal.subject,
+        "import",
+        "source",
+        source_id,
+        {
+            "run_id": run_id,
+            "payload_hash": result.payload_hash,
+            "rows": result.rows_total,
+            "stored": stored,
+            "rejected": len(result.rejected),
+        },
+    )
     return ImportSummary(
-        run_id=run_id, payload_hash=result.payload_hash, rows_total=result.rows_total,
-        observations_stored=stored, observations_duplicate=len(result.observations) - stored,
-        rejected=[r.model_dump() for r in result.rejected], quarantined_rows=result.quarantined_rows,
-        source_id=source_id, catalog=synced,
+        run_id=run_id,
+        payload_hash=result.payload_hash,
+        rows_total=result.rows_total,
+        observations_stored=stored,
+        observations_duplicate=len(result.observations) - stored,
+        rejected=[r.model_dump() for r in result.rejected],
+        quarantined_rows=result.quarantined_rows,
+        source_id=source_id,
+        catalog=synced,
     )
 
 
@@ -153,8 +181,9 @@ async def get_sku_economics(sku: str, request: Request):
 
 
 @router.put("/economics/{sku}", response_model=SkuEconomics)
-async def put_sku_economics(sku: str, given: SkuEconomicsInput, request: Request,
-                            principal: Principal = Depends(can_administer)):
+async def put_sku_economics(
+    sku: str, given: SkuEconomicsInput, request: Request, principal: Principal = Depends(can_administer)
+):
     """Supplies the inputs of one sales period. An estimate needs all of cost, volume and the elasticity range."""
     state = get_app_state(request)
     if sku not in state.internal_dict:
@@ -175,7 +204,12 @@ async def observation_history(
     """Immutable observation history; `as_of` reproduces what was known at that time."""
     state = get_app_state(request)
     obs = state.observations.history(
-        tenant_id=state.tenant_id, kind=kind, listing_id=listing_id, competitor_id=competitor_id,
-        region=region, as_of=as_of, include_quarantined=include_quarantined,
+        tenant_id=state.tenant_id,
+        kind=kind,
+        listing_id=listing_id,
+        competitor_id=competitor_id,
+        region=region,
+        as_of=as_of,
+        include_quarantined=include_quarantined,
     )
     return [o.model_dump(mode="json") for o in obs]

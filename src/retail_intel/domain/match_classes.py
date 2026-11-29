@@ -15,7 +15,7 @@ from retail_intel.domain.units import UnitError, same_quantity, to_base
 
 class MatchClass(str, Enum):
     EXACT_MATCH = "EXACT_MATCH"
-    EQUIVALENT_VARIANT = "EQUIVALENT_VARIANT"          # same product, material variant difference recorded
+    EQUIVALENT_VARIANT = "EQUIVALENT_VARIANT"  # same product, material variant difference recorded
     DIRECT_SUBSTITUTE = "DIRECT_SUBSTITUTE"
     PRIVATE_LABEL_EQUIVALENT = "PRIVATE_LABEL_EQUIVALENT"  # evidence-backed only
     COMPLEMENTARY_PRODUCT = "COMPLEMENTARY_PRODUCT"
@@ -45,12 +45,17 @@ LEGACY_VERDICT_TO_CLASS: Dict[str, Optional[MatchClass]] = {
 }
 
 # Classes that may drive price comparison automatically. Anything else needs a human or is not comparable.
-PRICE_COMPARABLE = {MatchClass.EXACT_MATCH, MatchClass.EQUIVALENT_VARIANT,
-                    MatchClass.PRIVATE_LABEL_EQUIVALENT, MatchClass.DIRECT_SUBSTITUTE}
+PRICE_COMPARABLE = {
+    MatchClass.EXACT_MATCH,
+    MatchClass.EQUIVALENT_VARIANT,
+    MatchClass.PRIVATE_LABEL_EQUIVALENT,
+    MatchClass.DIRECT_SUBSTITUTE,
+}
 
 
 class ProductFacts(BaseModel):
     """The comparable facts of one listing. Missing facts are None, never defaulted."""
+
     brand: Optional[str] = None
     model: Optional[str] = None
     gtin: Optional[str] = None
@@ -59,7 +64,7 @@ class ProductFacts(BaseModel):
     size_value: Optional[Decimal] = None
     size_unit: Optional[str] = None
     capacity: Optional[str] = None
-    generation: Optional[str] = None          # model year / generation label
+    generation: Optional[str] = None  # model year / generation label
     is_bundle: Optional[bool] = None
 
 
@@ -93,8 +98,12 @@ def detect_hard_conflicts(ours: ProductFacts, theirs: ProductFacts) -> List[Hard
     if ours.size_value is not None and theirs.size_value is not None and ours.size_unit and theirs.size_unit:
         same = same_quantity((ours.size_value, ours.size_unit), (theirs.size_value, theirs.size_unit))
         if same is False:
-            add("size", f"{ours.size_value} {ours.size_unit}", f"{theirs.size_value} {theirs.size_unit}",
-                "Different size / weight / volume")
+            add(
+                "size",
+                f"{ours.size_value} {ours.size_unit}",
+                f"{theirs.size_value} {theirs.size_unit}",
+                "Different size / weight / volume",
+            )
     if _norm(ours.capacity) and _norm(theirs.capacity) and _norm(ours.capacity) != _norm(theirs.capacity):
         add("capacity", ours.capacity, theirs.capacity, "Different capacity")
     if _norm(ours.generation) and _norm(theirs.generation) and _norm(ours.generation) != _norm(theirs.generation):
@@ -138,8 +147,17 @@ def extract_title_facts(title: str) -> ProductFacts:
 
 
 # Specification keys that state a capacity, model or generation. Only keys that both listings state are compared.
-_CAPACITY_KEYS = ("capacity", "capacity_l", "storage", "storage_gb", "battery_ah", "screen_size_in",
-                  "weight_capacity_lbs", "volume_fl_oz", "loads")
+_CAPACITY_KEYS = (
+    "capacity",
+    "capacity_l",
+    "storage",
+    "storage_gb",
+    "battery_ah",
+    "screen_size_in",
+    "weight_capacity_lbs",
+    "volume_fl_oz",
+    "loads",
+)
 _MODEL_KEYS = ("model", "model_number", "mpn")
 _GENERATION_KEYS = ("generation", "model_year", "chassis_year", "spec_sheet_model")
 _COUNT_UNITS = {"count", "ct", "each", "item", "pair"}
@@ -205,14 +223,20 @@ def listing_conflicts(ours: Mapping[str, Any], theirs: Mapping[str, Any]) -> Lis
         for conflict in detect_hard_conflicts(left, right):
             found.setdefault(conflict.field, conflict)
     if their_stated.generation and their_title.generation and their_stated.generation != their_title.generation:
-        found.setdefault("generation", HardConflict(
-            field="generation", ours=str(mine.generation), theirs=f"{their_title.generation}/{their_stated.generation}",
-            reason="The competitor listing contradicts itself on the generation"))
+        found.setdefault(
+            "generation",
+            HardConflict(
+                field="generation",
+                ours=str(mine.generation),
+                theirs=f"{their_title.generation}/{their_stated.generation}",
+                reason="The competitor listing contradicts itself on the generation",
+            ),
+        )
     return list(found.values())
 
 
 class Resolution(BaseModel):
-    match_class: Optional[MatchClass]          # None = deterministic tier cannot decide, pass to next tier
+    match_class: Optional[MatchClass]  # None = deterministic tier cannot decide, pass to next tier
     reason: str
     conflicts: List[HardConflict] = Field(default_factory=list)
 
@@ -222,16 +246,23 @@ def resolve_by_identifier(ours: ProductFacts, theirs: ProductFacts) -> Resolutio
     conflicts = detect_hard_conflicts(ours, theirs)
     if ours.gtin and theirs.gtin and ours.gtin_valid and theirs.gtin_valid and ours.gtin == theirs.gtin:
         if conflicts:
-            return Resolution(match_class=MatchClass.NEEDS_REVIEW, conflicts=conflicts,
-                              reason="Identifiers match but listing facts conflict (possible false GTIN or variant)")
+            return Resolution(
+                match_class=MatchClass.NEEDS_REVIEW,
+                conflicts=conflicts,
+                reason="Identifiers match but listing facts conflict (possible false GTIN or variant)",
+            )
         return Resolution(match_class=MatchClass.EXACT_MATCH, reason="Valid GTIN equality with no conflicting facts")
     if (ours.gtin and not ours.gtin_valid) or (theirs.gtin and not theirs.gtin_valid):
-        return Resolution(match_class=None, conflicts=conflicts,
-                          reason="GTIN present but failed checksum; ignored as an identifier")
+        return Resolution(
+            match_class=None, conflicts=conflicts, reason="GTIN present but failed checksum; ignored as an identifier"
+        )
     if _norm(ours.model) and _norm(ours.model) == _norm(theirs.model) and _norm(ours.brand) == _norm(theirs.brand):
         if conflicts:
-            return Resolution(match_class=MatchClass.NEEDS_REVIEW, conflicts=conflicts,
-                              reason="Brand and model match but variant facts conflict")
+            return Resolution(
+                match_class=MatchClass.NEEDS_REVIEW,
+                conflicts=conflicts,
+                reason="Brand and model match but variant facts conflict",
+            )
         return Resolution(match_class=MatchClass.EXACT_MATCH, reason="Trusted brand + model key equality")
     return Resolution(match_class=None, conflicts=conflicts, reason="No deterministic identifier decision")
 
@@ -248,7 +279,7 @@ def guard_auto_match(proposed: MatchClass, conflicts: List[HardConflict]) -> Mat
 
 
 class MatchEvidence(BaseModel):
-    kind: str                       # e.g. "gtin", "spec", "image", "knowledge_graph", "model_score"
+    kind: str  # e.g. "gtin", "spec", "image", "knowledge_graph", "model_score"
     detail: str
     reference: Optional[str] = None  # evidence URI / observation id
 
@@ -267,7 +298,7 @@ class MatchDecision(BaseModel):
     competitor_listing_id: str
     internal_sku: Optional[str] = None
     match_class: MatchClass
-    proposed_class: Optional[MatchClass] = None   # what the tier proposed before routing and guards
+    proposed_class: Optional[MatchClass] = None  # what the tier proposed before routing and guards
     tier: MatchTier
     confidence: float = Field(ge=0.0, le=1.0)
     feature_scores: Dict[str, float] = Field(default_factory=dict)
@@ -289,9 +320,17 @@ class MatchDecision(BaseModel):
     def effective_sku(self) -> Optional[str]:
         return next((o.internal_sku for o in reversed(self.overrides) if o.internal_sku), self.internal_sku)
 
-    def apply_override(self, reviewer: str, new_class: MatchClass, reason: str,
-                       internal_sku: Optional[str] = None) -> None:
+    def apply_override(
+        self, reviewer: str, new_class: MatchClass, reason: str, internal_sku: Optional[str] = None
+    ) -> None:
         if not reviewer or not reason:
             raise ValueError("Overrides require a reviewer and a reason")
-        self.overrides.append(ReviewOverride(reviewer=reviewer, previous_class=self.effective_class,
-                                             new_class=new_class, reason=reason, internal_sku=internal_sku))
+        self.overrides.append(
+            ReviewOverride(
+                reviewer=reviewer,
+                previous_class=self.effective_class,
+                new_class=new_class,
+                reason=reason,
+                internal_sku=internal_sku,
+            )
+        )

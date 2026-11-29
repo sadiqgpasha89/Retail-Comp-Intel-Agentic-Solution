@@ -24,10 +24,18 @@ class PricingAnomalyDetector:
 
     def __init__(self, contamination: float = 0.05):
         self.model = IsolationForest(contamination=contamination, random_state=42)
-        baseline_data = np.array([
-            [-0.05, 1.0], [-0.10, 0.95], [-0.15, 0.90], [0.0, 1.05],
-            [0.05, 1.10], [-0.20, 0.85], [-0.02, 1.01], [-0.08, 0.96],
-        ])
+        baseline_data = np.array(
+            [
+                [-0.05, 1.0],
+                [-0.10, 0.95],
+                [-0.15, 0.90],
+                [0.0, 1.05],
+                [0.05, 1.10],
+                [-0.20, 0.85],
+                [-0.02, 1.01],
+                [-0.08, 0.96],
+            ]
+        )
         self.model.fit(baseline_data)
 
     def evaluate_price_change(
@@ -76,6 +84,7 @@ class PricingAnomalyDetector:
             is_anomaly=False,
             severity_score=0.0,
             price_change_pct=round(diff_pct * 100, 2),
-            description="Price change is within normal market oscillation tolerances." if internal_cogs is not None
+            description="Price change is within normal market oscillation tolerances."
+            if internal_cogs is not None
             else "No sharp price move. Unit cost is unknown, so cost-based checks were not run.",
         )

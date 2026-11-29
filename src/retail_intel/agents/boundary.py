@@ -14,7 +14,7 @@ from retail_intel.domain.availability import Availability
 from retail_intel.domain.listing_price import PriceQuote
 from retail_intel.domain.safety import MAX_FIELD_CHARS, clean_text, is_approved_url, scan_untrusted_text
 
-MAX_ITEMS = 100   # entries in one mapping or list
+MAX_ITEMS = 100  # entries in one mapping or list
 MAX_DEPTH = 5
 URL_KEYS = {"pdp_url", "image_url", "url", "domain_url"}
 
@@ -36,8 +36,7 @@ def _clean(value: Any, flags: Set[str], key: str = "", depth: int = 0) -> Any:
             return {} if isinstance(value, dict) else []
         if isinstance(value, dict):
             return {
-                _clean(str(k), flags): _clean(v, flags, str(k), depth + 1)
-                for k, v in list(value.items())[:MAX_ITEMS]
+                _clean(str(k), flags): _clean(v, flags, str(k), depth + 1) for k, v in list(value.items())[:MAX_ITEMS]
             }
         return [_clean(v, flags, key, depth + 1) for v in list(value)[:MAX_ITEMS]]
     return value

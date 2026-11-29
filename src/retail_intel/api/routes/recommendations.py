@@ -73,51 +73,72 @@ def _stable_id(a: MerchandisingAction) -> str:
     # A changed competitor price, availability, cost or estimate is a new recommendation,
     # not an edit of an approved one.
     inputs = a.estimate.provenance.get("evidence_ref") if a.estimate else None
-    key = "|".join(str(part) for part in (
-        a.action_type, a.internal_sku, a.competitor_sku, a.competitor_price, a.competitor_availability,
-        a.cogs, a.recommended_price, inputs))
+    key = "|".join(
+        str(part)
+        for part in (
+            a.action_type,
+            a.internal_sku,
+            a.competitor_sku,
+            a.competitor_price,
+            a.competitor_availability,
+            a.cogs,
+            a.recommended_price,
+            inputs,
+        )
+    )
     return "rec_" + hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def _generate(state, internal, competitor) -> RecommendationsSummary:
     return recommendation_engine.generate_recommendations(
-        internal, competitor, fx=state.fx_rates(), economics=state.economics,
-        review_reasons=lambda listing_id: state.signals(listing_id).review_reasons)
+        internal,
+        competitor,
+        fx=state.fx_rates(),
+        economics=state.economics,
+        review_reasons=lambda listing_id: state.signals(listing_id).review_reasons,
+    )
 
 
 def _register(state, actions: List[MerchandisingAction]) -> None:
     """Idempotently turn engine output into governed Recommendations (status PROPOSED)."""
     for a in actions:
         a.workflow_id = _stable_id(a)
-        evidence_uri, _ = state.observations.put_evidence({
-            "competitor_listing_id": a.competitor_sku, "price": a.price_breakdown,
-            "availability": a.competitor_availability})
+        evidence_uri, _ = state.observations.put_evidence(
+            {
+                "competitor_listing_id": a.competitor_sku,
+                "price": a.price_breakdown,
+                "availability": a.competitor_availability,
+            }
+        )
         rec_type = _ACTION_TO_TYPE.get(a.action_type, RecType.INVESTIGATE)
         price_action = rec_type in _PRICE_TYPES
         cur = Decimal(str(a.internal_price))
         prop = Decimal(str(a.recommended_price)) if price_action else None
-        state.workflow.propose(Recommendation(
-            recommendation_id=a.workflow_id,
-            tenant_id=state.tenant_id,
-            rec_type=rec_type,
-            internal_sku=a.internal_sku,
-            competitor_listing_id=a.competitor_sku,
-            currency="USD",
-            current_price=cur,
-            proposed_price=prop,
-            competitor_price=Decimal(str(a.competitor_price)),
-            competitor_availability=a.competitor_availability,
-            price_breakdown=a.price_breakdown,
-            evidence_ids=[evidence_uri],
-            rationale=a.strategic_rationale,
-            assumptions=[
-                "Demo/synthetic catalog data; a record without a currency is read as USD and flagged.",
-                "Engine rationale is a hypothesis, not a verified competitor intent.",
-            ],
-            estimate=a.estimate,
-            estimate_gap=a.estimate_gap,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
-        ), actor="recommendation_engine")
+        state.workflow.propose(
+            Recommendation(
+                recommendation_id=a.workflow_id,
+                tenant_id=state.tenant_id,
+                rec_type=rec_type,
+                internal_sku=a.internal_sku,
+                competitor_listing_id=a.competitor_sku,
+                currency="USD",
+                current_price=cur,
+                proposed_price=prop,
+                competitor_price=Decimal(str(a.competitor_price)),
+                competitor_availability=a.competitor_availability,
+                price_breakdown=a.price_breakdown,
+                evidence_ids=[evidence_uri],
+                rationale=a.strategic_rationale,
+                assumptions=[
+                    "Demo/synthetic catalog data; a record without a currency is read as USD and flagged.",
+                    "Engine rationale is a hypothesis, not a verified competitor intent.",
+                ],
+                estimate=a.estimate,
+                estimate_gap=a.estimate_gap,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+            ),
+            actor="recommendation_engine",
+        )
 
 
 def _context_for(state, rec: Recommendation) -> SkuContext:
@@ -152,10 +173,13 @@ def _http(exc: WorkflowError) -> HTTPException:
     if isinstance(exc, NotAuthorized):
         return HTTPException(status_code=403, detail=str(exc))
     if isinstance(exc, PolicyBlocked):
-        return HTTPException(status_code=422, detail={
-            "error": "POLICY_BLOCKED",
-            "violations": [v.model_dump() for v in exc.violations],
-        })
+        return HTTPException(
+            status_code=422,
+            detail={
+                "error": "POLICY_BLOCKED",
+                "violations": [v.model_dump() for v in exc.violations],
+            },
+        )
     if isinstance(exc, WritesDisabled):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, InvalidTransition):
@@ -325,8 +349,9 @@ async def get_workflow_item(rec_id: str, request: Request):
 
 
 @router.post("/{rec_id}/review")
-async def review_recommendation(rec_id: str, body: DecisionRequest, request: Request,
-                                principal: Principal = Depends(can_analyze)):
+async def review_recommendation(
+    rec_id: str, body: DecisionRequest, request: Request, principal: Principal = Depends(can_analyze)
+):
     state = get_app_state(request)
     try:
         return state.workflow.review(rec_id, principal.subject, principal.role, body.notes).model_dump(mode="json")
@@ -335,8 +360,9 @@ async def review_recommendation(rec_id: str, body: DecisionRequest, request: Req
 
 
 @router.post("/{rec_id}/approve")
-async def approve_recommendation(rec_id: str, body: DecisionRequest, request: Request,
-                                 principal: Principal = Depends(can_read)):
+async def approve_recommendation(
+    rec_id: str, body: DecisionRequest, request: Request, principal: Principal = Depends(can_read)
+):
     """Approval is a *decision record only*: it runs the policy checks (margin floor, MAP, bounds, ...) and
     never changes a price anywhere. Execution is a separate, dry-run-by-default step.
 
@@ -344,15 +370,17 @@ async def approve_recommendation(rec_id: str, body: DecisionRequest, request: Re
     state = get_app_state(request)
     try:
         rec = state.workflow.get(rec_id)
-        return state.workflow.approve(rec_id, principal.subject, principal.role, _context_for(state, rec),
-                                      body.notes).model_dump(mode="json")
+        return state.workflow.approve(
+            rec_id, principal.subject, principal.role, _context_for(state, rec), body.notes
+        ).model_dump(mode="json")
     except WorkflowError as e:
         raise _http(e)
 
 
 @router.post("/{rec_id}/reject")
-async def reject_recommendation(rec_id: str, body: RejectRequest, request: Request,
-                                principal: Principal = Depends(can_analyze)):
+async def reject_recommendation(
+    rec_id: str, body: RejectRequest, request: Request, principal: Principal = Depends(can_analyze)
+):
     state = get_app_state(request)
     try:
         return state.workflow.reject(rec_id, principal.subject, principal.role, body.reason).model_dump(mode="json")
@@ -361,8 +389,9 @@ async def reject_recommendation(rec_id: str, body: RejectRequest, request: Reque
 
 
 @router.post("/{rec_id}/execute")
-async def execute_recommendation(rec_id: str, body: ExecuteRequest, request: Request,
-                                 principal: Principal = Depends(can_approve)):
+async def execute_recommendation(
+    rec_id: str, body: ExecuteRequest, request: Request, principal: Principal = Depends(can_approve)
+):
     """Dry-run by default and idempotent per key. A real write needs WRITES_ENABLED=true *and* a configured
     write integration; neither ships with this repo, so `dry_run=false` is refused (409)."""
     state = get_app_state(request)
@@ -373,8 +402,9 @@ async def execute_recommendation(rec_id: str, body: ExecuteRequest, request: Req
 
 
 @router.post("/{rec_id}/outcome")
-async def record_outcome(rec_id: str, body: OutcomeRequest, request: Request,
-                         principal: Principal = Depends(can_analyze)):
+async def record_outcome(
+    rec_id: str, body: OutcomeRequest, request: Request, principal: Principal = Depends(can_analyze)
+):
     state = get_app_state(request)
     try:
         return state.workflow.record_outcome(rec_id, principal.subject, body.measured).model_dump(mode="json")

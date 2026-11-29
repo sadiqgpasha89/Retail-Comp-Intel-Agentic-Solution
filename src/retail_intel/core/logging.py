@@ -11,9 +11,7 @@ import structlog
 correlation_id_var: ContextVar[Optional[str]] = ContextVar("correlation_id", default=None)
 
 
-def _inject_correlation_id(
-    logger: Any, method_name: str, event_dict: Dict[str, Any]
-) -> Dict[str, Any]:
+def _inject_correlation_id(logger: Any, method_name: str, event_dict: Dict[str, Any]) -> Dict[str, Any]:
     """structlog processor: injects the current request correlation ID into every log record."""
     cid = correlation_id_var.get(None)
     if cid:

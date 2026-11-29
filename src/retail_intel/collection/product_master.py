@@ -59,7 +59,7 @@ class Reconciliation(BaseModel):
     mode: str
     dry_run: bool
     created: List[str] = Field(default_factory=list)
-    updated: Dict[str, List[str]] = Field(default_factory=dict)   # sku -> changed fields
+    updated: Dict[str, List[str]] = Field(default_factory=dict)  # sku -> changed fields
     unchanged: List[str] = Field(default_factory=list)
     removed: List[str] = Field(default_factory=list)
     total_after: int = 0
@@ -95,8 +95,17 @@ def import_products(state, request: ProductImportRequest, actor: str) -> Reconci
             payload = canonical_json(request.model_dump())
             evidence_uri, _ = state.observations.put_evidence(payload)
             state.publish_catalog(list(result.values()), state.competitor_raw_list, state.catalog_has_graph)
-            state.audit_log.record(actor, "product_master_import", "catalog", "internal", {
-                "mode": request.mode, "evidence": evidence_uri, "created": len(report.created),
-                "updated": len(report.updated), "removed": len(report.removed),
-            })
+            state.audit_log.record(
+                actor,
+                "product_master_import",
+                "catalog",
+                "internal",
+                {
+                    "mode": request.mode,
+                    "evidence": evidence_uri,
+                    "created": len(report.created),
+                    "updated": len(report.updated),
+                    "removed": len(report.removed),
+                },
+            )
     return report

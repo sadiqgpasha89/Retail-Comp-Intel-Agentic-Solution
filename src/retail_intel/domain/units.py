@@ -34,9 +34,14 @@ _UNITS: Dict[str, Tuple[str, Decimal]] = {
 _BASE_UNIT = {"mass": "g", "volume": "ml", "length": "mm", "count": "count"}
 
 # Display units for per-unit pricing.
-_PER_UNIT_TARGET = {"kg": ("mass", Decimal("1000")), "100g": ("mass", Decimal("100")),
-                    "l": ("volume", Decimal("1000")), "100ml": ("volume", Decimal("100")),
-                    "m": ("length", Decimal("1000")), "item": ("count", Decimal("1"))}
+_PER_UNIT_TARGET = {
+    "kg": ("mass", Decimal("1000")),
+    "100g": ("mass", Decimal("100")),
+    "l": ("volume", Decimal("1000")),
+    "100ml": ("volume", Decimal("100")),
+    "m": ("length", Decimal("1000")),
+    "item": ("count", Decimal("1")),
+}
 
 
 class UnitError(ValueError):
@@ -56,8 +61,9 @@ def to_base(value: Decimal | float | int | str, unit: str) -> Tuple[Decimal, str
     return Decimal(str(value)) * factor, _BASE_UNIT[dim], dim
 
 
-def same_quantity(a: Tuple[Decimal | float | str, str], b: Tuple[Decimal | float | str, str],
-                  rel_tol: Decimal = Decimal("0.005")) -> Optional[bool]:
+def same_quantity(
+    a: Tuple[Decimal | float | str, str], b: Tuple[Decimal | float | str, str], rel_tol: Decimal = Decimal("0.005")
+) -> Optional[bool]:
     """True/False if both quantities are comparable; None when the dimensions differ (not comparable)."""
     try:
         av, _, ad = to_base(*a)
@@ -71,8 +77,9 @@ def same_quantity(a: Tuple[Decimal | float | str, str], b: Tuple[Decimal | float
     return abs(av - bv) / max(av, bv) <= rel_tol
 
 
-def per_unit_price(total_price: Decimal | float | str, quantity_value: Decimal | float | str,
-                   quantity_unit: str, per: str) -> Decimal:
+def per_unit_price(
+    total_price: Decimal | float | str, quantity_value: Decimal | float | str, quantity_unit: str, per: str
+) -> Decimal:
     """Price per kg / 100g / l / 100ml / m / item for a package of `quantity_value` `quantity_unit`."""
     per = per.lower()
     if per not in _PER_UNIT_TARGET:

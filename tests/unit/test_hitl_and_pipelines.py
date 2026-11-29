@@ -27,11 +27,13 @@ def test_hitl_review_queue():
     assert len(task.task_id) > 10  # uuid4 hex is 32 chars
 
     # Submit decision
-    resolved = queue.submit_decision(HITLDecision(
-        task_id=task.task_id,
-        decision="APPROVE",
-        analyst_notes="Verified physically identical",
-    ))
+    resolved = queue.submit_decision(
+        HITLDecision(
+            task_id=task.task_id,
+            decision="APPROVE",
+            analyst_notes="Verified physically identical",
+        )
+    )
     assert resolved.status == HITLTaskStatus.APPROVED
     assert resolved.analyst_decision == "APPROVE"
     assert len(queue.get_pending_tasks()) == 0
@@ -45,7 +47,7 @@ def test_llm_guardrails_groundedness():
         "title": "AuraWave Pro Wireless Headphones",
         "anc": "Hybrid Active",
         "battery": "40 hours",
-        "price": 299.99
+        "price": 299.99,
     }
     grounded_reasoning = "The AuraWave headphones feature 40 hours battery and hybrid active anc at 299.99 price."
     audit = LLMGuardrails.audit_reasoning_groundedness(grounded_reasoning, source_facts)
@@ -60,7 +62,10 @@ def test_golden_benchmark_runner(base_data_dir):
     benchmarks = runner.load_benchmarks()
     assert len(benchmarks) >= 8
 
-    decisions = {b["competitor_sku"]: {"verdict": b["expected_match_type"], "target_sku": b["expected_target_sku"]} for b in benchmarks}
+    decisions = {
+        b["competitor_sku"]: {"verdict": b["expected_match_type"], "target_sku": b["expected_target_sku"]}
+        for b in benchmarks
+    }
     report = runner.evaluate_decisions(decisions)
     assert report.total_benchmarks == len(benchmarks)
     assert report.passed_count == len(benchmarks)

@@ -11,10 +11,17 @@ from pydantic import BaseModel, Field
 from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.domain.economics import (
-    SkuEconomics, configured_floor, lowest_allowed_price, map_price, unit_cost,
+    SkuEconomics,
+    configured_floor,
+    lowest_allowed_price,
+    map_price,
+    unit_cost,
 )
 from retail_intel.domain.listing_price import (
-    PURCHASABLE, is_unfulfillable_offer, listing_availability, quote_listing,
+    PURCHASABLE,
+    is_unfulfillable_offer,
+    listing_availability,
+    quote_listing,
 )
 from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.recommendations import FinancialEstimate, InsufficientInputs, estimate_from_economics
@@ -33,18 +40,18 @@ class MerchandisingAction(BaseModel):
     competitor_name: str
     competitor_sku: str
     internal_price: float
-    competitor_price: float          # canonical effective price per listing, the same as the catalog API returns
-    comparison_price: Optional[float] = None   # that price for the number of items in our pack
+    competitor_price: float  # canonical effective price per listing, the same as the catalog API returns
+    comparison_price: Optional[float] = None  # that price for the number of items in our pack
     competitor_availability: Optional[str] = None
     price_breakdown: Dict[str, Any] = Field(default_factory=dict)
     price_gap_pct: float
     category_price_index: float
-    cogs: Optional[float] = None                    # None when no cost is known
+    cogs: Optional[float] = None  # None when no cost is known
     cost_source: Optional[str] = None
     current_gross_margin_pct: Optional[float] = None  # arithmetic on our price and that cost, per unit
     recommended_price: float
     projected_margin_pct: Optional[float] = None
-    estimate: Optional[FinancialEstimate] = None      # modelled range for a price change, with provenance
+    estimate: Optional[FinancialEstimate] = None  # modelled range for a price change, with provenance
     estimate_gap: Optional[InsufficientInputs] = None  # what is missing for an estimate
     executive_directive: str
     strategic_rationale: str
@@ -101,7 +108,9 @@ class RecommendationEngine:
                     target_sku = next((i["sku"] for i in internal_catalog if i.get("gtin") == comp_gtin), None)
                 if not target_sku:
                     comp_cat = comp.get("raw_category", "").split(">")[0].strip()
-                    target_sku = next((i["sku"] for i in internal_catalog if comp_cat in i.get("canonical_category", "")), None)
+                    target_sku = next(
+                        (i["sku"] for i in internal_catalog if comp_cat in i.get("canonical_category", "")), None
+                    )
                 if not target_sku and internal_catalog:
                     target_sku = internal_catalog[action_counter % len(internal_catalog)]["sku"]
 
@@ -123,7 +132,8 @@ class RecommendationEngine:
             phantom = is_unfulfillable_offer(availability, bool(comp.get("is_phantom_stock")))
             reasons = review_reasons(comp["competitor_sku"])
             price_facts = {
-                "competitor_price": listing_price, "comparison_price": comp_price,
+                "competitor_price": listing_price,
+                "comparison_price": comp_price,
                 "competitor_availability": availability.state.value,
                 "price_breakdown": quote.model_dump(mode="json"),
             }
@@ -151,18 +161,32 @@ class RecommendationEngine:
             challenge_class = comp.get("challenge_class", "STANDARD_MATCH")
             name = comp["competitor_name"]
             common = dict(
-                category=cat_name, internal_sku=internal_item["sku"], internal_title=internal_item["title"],
-                competitor_id=comp["competitor_id"], competitor_name=name,
-                competitor_sku=comp["competitor_sku"], internal_price=int_price, **price_facts,
-                price_gap_pct=price_gap_pct, category_price_index=pi, cogs=cogs, cost_source=cost.source,
-                current_gross_margin_pct=margin_pct(int_price), recommended_price=int_price,
+                category=cat_name,
+                internal_sku=internal_item["sku"],
+                internal_title=internal_item["title"],
+                competitor_id=comp["competitor_id"],
+                competitor_name=name,
+                competitor_sku=comp["competitor_sku"],
+                internal_price=int_price,
+                **price_facts,
+                price_gap_pct=price_gap_pct,
+                category_price_index=pi,
+                cogs=cogs,
+                cost_source=cost.source,
+                current_gross_margin_pct=margin_pct(int_price),
+                recommended_price=int_price,
                 projected_margin_pct=margin_pct(int_price),
             )
 
             def add(action_type: str, urgency: str, **fields: Any) -> None:
-                actions.append(MerchandisingAction(
-                    recommendation_id=f"REC-{len(actions) + 1:04d}", action_type=action_type, urgency=urgency,
-                    **{**common, **fields}))
+                actions.append(
+                    MerchandisingAction(
+                        recommendation_id=f"REC-{len(actions) + 1:04d}",
+                        action_type=action_type,
+                        urgency=urgency,
+                        **{**common, **fields},
+                    )
+                )
 
             advertised_floor = map_price(internal_item)
             before = len(actions)
@@ -177,11 +201,14 @@ class RecommendationEngine:
                     why = f"availability is {availability.state.value}"
                 else:
                     why = "the unit cost is unknown, so the margin floor cannot be checked"
-                add("VERIFY_BEFORE_PRICING", "HIGH",
+                add(
+                    "VERIFY_BEFORE_PRICING",
+                    "HIGH",
                     executive_directive=f"Verify the facts for the {name} listing before any price change.",
                     strategic_rationale=f"No price action: {why}.",
                     action_steps=["Check the listing's current price and availability, and our unit cost"],
-                    guardrails="Do NOT reprice from this observation.")
+                    guardrails="Do NOT reprice from this observation.",
+                )
 
             # 1. Purchasable offer undercuts us and stays above our margin floor -> review the price
             elif undercut and not phantom:
@@ -189,60 +216,82 @@ class RecommendationEngine:
                 new_price = round(comp_price, 2)
                 if Decimal(str(new_price)) >= floor:
                     estimate = estimate_from_economics(
-                        Decimal(str(int_price)), Decimal(str(new_price)), record, max_age)
+                        Decimal(str(int_price)), Decimal(str(new_price)), record, max_age
+                    )
                     modelled = isinstance(estimate, FinancialEstimate)
-                    add("AUTO_REPRICE_VOLUME_DEFENSE", "IMMEDIATE" if price_gap_pct < -12.0 else "HIGH",
-                        recommended_price=new_price, projected_margin_pct=margin_pct(new_price),
-                        estimate=estimate if modelled else None, estimate_gap=None if modelled else estimate,
+                    add(
+                        "AUTO_REPRICE_VOLUME_DEFENSE",
+                        "IMMEDIATE" if price_gap_pct < -12.0 else "HIGH",
+                        recommended_price=new_price,
+                        projected_margin_pct=margin_pct(new_price),
+                        estimate=estimate if modelled else None,
+                        estimate_gap=None if modelled else estimate,
                         executive_directive=f"Review a price change to ${new_price:.2f}.",
                         strategic_rationale=(
                             f"{name} undercuts our price by {abs(price_gap_pct)}%. The new price stays at or above "
                             f"the margin floor (${floor:.2f}). Effect on volume and margin is "
-                            + ("modelled from supplied inputs." if modelled else "not estimated: inputs are missing.")),
+                            + ("modelled from supplied inputs." if modelled else "not estimated: inputs are missing.")
+                        ),
                         action_steps=[
                             f"Review a price change from ${int_price:.2f} to ${new_price:.2f}",
                             "Monitor competitor price and availability after any change",
                         ],
-                        guardrails=f"Margin floor: ${floor:.2f}. Approval and policy checks apply.")
+                        guardrails=f"Margin floor: ${floor:.2f}. Approval and policy checks apply.",
+                    )
 
             # 2. Phantom Stock / Unfulfilled Lures -> HOLD MARGIN
             elif phantom:
-                add("HOLD_MARGIN_PHANTOM_DEFENSE", "HIGH",
+                add(
+                    "HOLD_MARGIN_PHANTOM_DEFENSE",
+                    "HIGH",
                     executive_directive=f"Hold active price at ${int_price:.2f}.",
                     strategic_rationale=(
                         f"{name} price of ${comp_price:.2f} may not be fulfillable (availability "
                         f"{availability.state.value}, delivery days {comp.get('fulfillment_latency_days')}). Matching "
-                        "it would give up margin for an offer that shoppers may not be able to buy."),
+                        "it would give up margin for an offer that shoppers may not be able to buy."
+                    ),
                     action_steps=["Do not price-match this offer", "Recheck the competitor's availability"],
-                    guardrails="Do NOT initiate repricing until competitor verifies live inventory.")
+                    guardrails="Do NOT initiate repricing until competitor verifies live inventory.",
+                )
 
             # 3. Advertised price below a supplied MAP -> human compliance review
             elif advertised_floor is not None and Decimal(str(comp_price)) < advertised_floor:
-                add("ENFORCE_MAP_POLICY", "HIGH",
+                add(
+                    "ENFORCE_MAP_POLICY",
+                    "HIGH",
                     executive_directive=f"Review the {name} listing against the MAP policy.",
                     strategic_rationale=(
                         f"Observed price ${comp_price:.2f} is below the supplied Minimum Advertised Price of "
-                        f"${advertised_floor:.2f}. A person must confirm before any notice."),
+                        f"${advertised_floor:.2f}. A person must confirm before any notice."
+                    ),
                     action_steps=["Capture the listing evidence", "Send it to brand compliance for review"],
-                    guardrails="This is a flag for review, not a finding of violation.")
+                    guardrails="This is a flag for review, not a finding of violation.",
+                )
 
             # 4. Private Label OEM Arbitrage
             elif challenge_class == "PRIVATE_LABEL_OEM" or comp.get("brand") == comp.get("competitor_name"):
-                add("OEM_PRIVATE_LABEL_ARBITRAGE", "STRATEGIC",
+                add(
+                    "OEM_PRIVATE_LABEL_ARBITRAGE",
+                    "STRATEGIC",
                     executive_directive="Evaluate a store-brand comparison for this product.",
                     strategic_rationale=(
                         f"{name} lists a private-label product that may be equivalent. Confirm the equivalence "
-                        "before any comparison claim. No sales effect is estimated."),
+                        "before any comparison claim. No sales effect is estimated."
+                    ),
                     action_steps=["Verify manufacturer and specification equivalence"],
-                    guardrails="Do not claim equivalence without verified evidence.")
+                    guardrails="Do not claim equivalence without verified evidence.",
+                )
 
             # 5. Basket Builder Cross-Sell
             elif int_price > 100.0:
-                add("BASKET_BUILDER_BUNDLE", "MEDIUM",
+                add(
+                    "BASKET_BUILDER_BUNDLE",
+                    "MEDIUM",
                     executive_directive="Evaluate an accessory bundle for this product.",
                     strategic_rationale="A bundle is an option to test. No sales or margin effect is estimated.",
                     action_steps=["Define the bundle and its cost inputs before approval"],
-                    guardrails="Margin floor and approval checks apply.")
+                    guardrails="Margin floor and approval checks apply.",
+                )
 
             action_counter += len(actions) - before
 
@@ -251,7 +300,9 @@ class RecommendationEngine:
         for cname, stats in category_stats.items():
             pis = stats["avg_pi"]
             avg_pi = round(sum(pis) / len(pis), 1) if pis else 100.0
-            status = "COMPETITIVE_ADVANTAGE" if avg_pi > 102 else ("AT_PARITY" if avg_pi >= 98 else "PRICE_DISADVANTAGE")
+            status = (
+                "COMPETITIVE_ADVANTAGE" if avg_pi > 102 else ("AT_PARITY" if avg_pi >= 98 else "PRICE_DISADVANTAGE")
+            )
             formatted_cat_summary[cname] = {
                 "sku_count": stats["sku_count"],
                 "average_price_index": avg_pi,

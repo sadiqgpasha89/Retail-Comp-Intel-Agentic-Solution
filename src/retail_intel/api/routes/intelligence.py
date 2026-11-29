@@ -22,8 +22,13 @@ from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
 from retail_intel.domain.listing_price import QuoteRequest
 from retail_intel.domain.listing_signals import ListingSignals
 from retail_intel.domain.match_classes import (
-    LEGACY_VERDICT_TO_CLASS, MatchClass, MatchDecision, MatchEvidence, MatchTier,
-    guard_auto_match, listing_conflicts,
+    LEGACY_VERDICT_TO_CLASS,
+    MatchClass,
+    MatchDecision,
+    MatchEvidence,
+    MatchTier,
+    guard_auto_match,
+    listing_conflicts,
 )
 
 logger = get_logger("api.routes.intelligence")
@@ -41,11 +46,19 @@ MODEL_VERSIONS = {
 }
 
 
-def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candidate=None, proposed: Optional[str] = None,
-              features: Optional[Dict[str, float]] = None, needs_review: bool = False,
-              agentic_evidence: Optional[Dict[str, Any]] = None,
-              llm: Optional[LLMInvocation] = None,
-              signals: Optional[ListingSignals] = None) -> Tuple[Dict[str, Any], bool]:
+def _finalize(
+    state,
+    comp_rec,
+    response: Dict[str, Any],
+    tier: MatchTier,
+    candidate=None,
+    proposed: Optional[str] = None,
+    features: Optional[Dict[str, float]] = None,
+    needs_review: bool = False,
+    agentic_evidence: Optional[Dict[str, Any]] = None,
+    llm: Optional[LLMInvocation] = None,
+    signals: Optional[ListingSignals] = None,
+) -> Tuple[Dict[str, Any], bool]:
     """The one exit of the analysis: maps the verdict to a match class, applies the hard-conflict guard,
     stores the decision and queues each NEEDS_REVIEW result. Returns the response and whether it was queued."""
     verdict = response["verdict"]
@@ -63,7 +76,8 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
             match_class = guarded
             response["verdict"] = "NEEDS_REVIEW"  # older clients must not read a blocked result as a match
             response["reasoning"] = "Hard conflicts block an automatic match: " + "; ".join(
-                f"{c.field} ({c.ours} / {c.theirs})" for c in conflicts)
+                f"{c.field} ({c.ours} / {c.theirs})" for c in conflicts
+            )
 
     # Quarantine: a record with hostile or unapproved content never gives an accepted match.
     flags = content_flags(comp_rec, candidate)
@@ -101,9 +115,17 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
     if candidate is not None:
         listings["internal_product"] = candidate.raw_payload_ref
     # The exact price and availability that this decision saw, kept with the source records.
-    listings["price_evidence"] = {key: response.get(key) for key in (
-        "competitor_effective_price", "competitor_comparison_price", "price_breakdown", "internal_price_breakdown",
-        "availability", "signal_review_reasons")}
+    listings["price_evidence"] = {
+        key: response.get(key)
+        for key in (
+            "competitor_effective_price",
+            "competitor_comparison_price",
+            "price_breakdown",
+            "internal_price_breakdown",
+            "availability",
+            "signal_review_reasons",
+        )
+    }
     queued = match_class == MatchClass.NEEDS_REVIEW and candidate is not None
     with state.observations.transaction():  # never a NEEDS_REVIEW record without its review task
         state.record_match_decision(decision, listings)
@@ -125,8 +147,9 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
     return response, queued
 
 
-def _price_view(comp_rec: NormalizedProductRecord, internal_rec: Optional[NormalizedProductRecord],
-                signals: ListingSignals) -> Dict[str, Any]:
+def _price_view(
+    comp_rec: NormalizedProductRecord, internal_rec: Optional[NormalizedProductRecord], signals: ListingSignals
+) -> Dict[str, Any]:
     """The price, availability and signal fields of an analysis response."""
     quote = comp_rec.price
     compared = quote.for_pack(internal_rec.pack_size) if internal_rec else None
@@ -144,8 +167,9 @@ def _price_view(comp_rec: NormalizedProductRecord, internal_rec: Optional[Normal
     }
 
 
-def _anomaly(state, comp_rec: NormalizedProductRecord,
-             internal_rec: Optional[NormalizedProductRecord]) -> Optional[Dict[str, Any]]:
+def _anomaly(
+    state, comp_rec: NormalizedProductRecord, internal_rec: Optional[NormalizedProductRecord]
+) -> Optional[Dict[str, Any]]:
     """The price anomaly check, only when both prices exist and compare."""
     if internal_rec is None or internal_rec.effective_price is None:
         return None
@@ -189,8 +213,9 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     if not comp_data:
         raise HTTPException(status_code=404, detail=f"Competitor SKU '{req.competitor_sku}' not found in catalog")
 
-    pricing = QuoteRequest(quantity=req.quantity, assume_conditions=req.assume_conditions,
-                           include_shipping=req.include_shipping)
+    pricing = QuoteRequest(
+        quantity=req.quantity, assume_conditions=req.assume_conditions, include_shipping=req.include_shipping
+    )
     comp_rec: NormalizedProductRecord = state.normalizer.normalize_competitor_payload(comp_data, pricing)
     signals = state.signals(comp_rec.sku)
 
@@ -221,10 +246,12 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": [],
         }
-        response, queued = _finalize(state, comp_rec, response, MatchTier.DETERMINISTIC, candidate=target_rec,
-                                     signals=signals)
+        response, queued = _finalize(
+            state, comp_rec, response, MatchTier.DETERMINISTIC, candidate=target_rec, signals=signals
+        )
         state.metrics_engine.record_analysis(
-            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
+            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration
+        )
         return response
 
     # 3. TIER 2: Classical ML (Bi-Encoder + Cross-Encoder)
@@ -288,10 +315,18 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": scored_candidates,
         }
-        response, queued = _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML, candidate=best_internal,
-                                     features=features, signals=signals)
+        response, queued = _finalize(
+            state,
+            comp_rec,
+            response,
+            MatchTier.CLASSICAL_ML,
+            candidate=best_internal,
+            features=features,
+            signals=signals,
+        )
         state.metrics_engine.record_analysis(
-            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
+            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration
+        )
         return response
 
     # 4. TIER 3: Multi-Agent AI. Below the escalation threshold the agents can only raise a warning.
@@ -344,10 +379,17 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         "ml_candidates": scored_candidates,
     }
     response, queued = _finalize(
-        state, comp_rec, response, MatchTier.AGENTIC, candidate=None if no_match else best_internal,
-        proposed=intelligence.verdict, features=features, needs_review=needs_review,
+        state,
+        comp_rec,
+        response,
+        MatchTier.AGENTIC,
+        candidate=None if no_match else best_internal,
+        proposed=intelligence.verdict,
+        features=features,
+        needs_review=needs_review,
         agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
-        llm=intelligence.resolution.llm, signals=signals,
+        llm=intelligence.resolution.llm,
+        signals=signals,
     )
     state.metrics_engine.record_analysis(
         verdict=response["verdict"],
@@ -380,6 +422,7 @@ async def stream_reasoning(
 
     if not comp_data:
         from retail_intel.data_engineering.dataset_generator import DatasetGenerator
+
         gen = DatasetGenerator()
         ds = gen.generate_large_scale_dataset(20000)
         state.publish_catalog(ds["internal_catalog"], ds["competitor_catalog"])

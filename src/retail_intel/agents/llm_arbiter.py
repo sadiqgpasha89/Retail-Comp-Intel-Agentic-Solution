@@ -23,13 +23,22 @@ from retail_intel.llmops.prompts import PromptRegistry
 logger = get_logger("agents.llm_arbiter")
 
 MatchType = Literal["EXACT_MATCH", "DIRECT_SUBSTITUTE", "EQUIVALENT_PRIVATE_LABEL", "CONTRADICTORY_LISTING"]
-_FIELDS = ("title", "brand", "gtin", "pack_size", "unit_measure", "specifications", "attributes",
-           "customer_reviews_summary")
+_FIELDS = (
+    "title",
+    "brand",
+    "gtin",
+    "pack_size",
+    "unit_measure",
+    "specifications",
+    "attributes",
+    "customer_reviews_summary",
+)
 _MAX_LISTING_CHARS = 3000  # bounds the input tokens of each call
 
 
 class MatcherProposal(BaseModel):
     """The only response shape that is accepted from a model."""
+
     model_config = ConfigDict(extra="forbid")
 
     verdict: MatchType
@@ -39,6 +48,7 @@ class MatcherProposal(BaseModel):
 
 class LLMInvocation(BaseModel):
     """Says whether a real model contributed to an answer, and why not when it did not."""
+
     status: str = "not_configured"
     provider: Optional[str] = None
     model: Optional[str] = None
@@ -80,8 +90,9 @@ class MatcherArbiter:
         """Returns an accepted proposal, or None with the reason for the fallback."""
         if self.provider is None:
             return None, LLMInvocation()
-        call = LLMInvocation(provider=self.provider.name, model=self.provider.model,
-                             prompt_version=PromptRegistry.MATCHER_PROMPT_VERSION)
+        call = LLMInvocation(
+            provider=self.provider.name, model=self.provider.model, prompt_version=PromptRegistry.MATCHER_PROMPT_VERSION
+        )
 
         def fallback(status: str) -> Tuple[None, LLMInvocation]:
             call.status = status
@@ -97,12 +108,14 @@ class MatcherArbiter:
         if flagged or should_quarantine(*texts).suspicious:
             return fallback("blocked_suspicious_content")
 
-        prompt = "\n".join([
-            f"Similarity score: {tau}",
-            f"Rule-based match type: {rule_match_type}",
-            wrap_for_llm(texts[0][:_MAX_LISTING_CHARS], "competitor_listing"),
-            wrap_for_llm(texts[1][:_MAX_LISTING_CHARS], "internal_product"),
-        ])
+        prompt = "\n".join(
+            [
+                f"Similarity score: {tau}",
+                f"Rule-based match type: {rule_match_type}",
+                wrap_for_llm(texts[0][:_MAX_LISTING_CHARS], "competitor_listing"),
+                wrap_for_llm(texts[1][:_MAX_LISTING_CHARS], "internal_product"),
+            ]
+        )
         status = "budget_exhausted"
         for _ in range(settings.llm_max_attempts):
             if not self._within_budget():

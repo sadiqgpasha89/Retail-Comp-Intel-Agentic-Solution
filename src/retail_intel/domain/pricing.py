@@ -47,9 +47,16 @@ class Condition(str, Enum):
 
 
 # Conditions about *who the shopper is*: never assumed, only applied when the caller states them.
-SHOPPER_CONDITIONS: FrozenSet[Condition] = frozenset({
-    Condition.MEMBERSHIP, Condition.NEW_CUSTOMER, Condition.APP_ONLY,
-    Condition.PAYMENT_INSTRUMENT, Condition.GEOGRAPHY, Condition.PERSONALIZED})
+SHOPPER_CONDITIONS: FrozenSet[Condition] = frozenset(
+    {
+        Condition.MEMBERSHIP,
+        Condition.NEW_CUSTOMER,
+        Condition.APP_ONLY,
+        Condition.PAYMENT_INSTRUMENT,
+        Condition.GEOGRAPHY,
+        Condition.PERSONALIZED,
+    }
+)
 # Conditions evaluated numerically from the basket being priced.
 BASKET_CONDITIONS: FrozenSet[Condition] = frozenset({Condition.QUANTITY_THRESHOLD, Condition.SPEND_THRESHOLD})
 # Publicly obtainable steps: applied, but always shown to the user.
@@ -100,7 +107,7 @@ class Offer(BaseModel):
 
 
 class PriceBasis(str, Enum):
-    GENERAL = "GENERAL"                 # only offers any shopper can obtain
+    GENERAL = "GENERAL"  # only offers any shopper can obtain
     ASSUMING_ELIGIBLE = "ASSUMING_ELIGIBLE"  # also applies offers whose shopper conditions the caller asserts
 
 
@@ -112,7 +119,7 @@ class TaxTreatment(str, Enum):
 
 class BreakdownLine(BaseModel):
     label: str
-    amount: Decimal                      # signed; negative = reduction
+    amount: Decimal  # signed; negative = reduction
     applied: bool = True
     offer_id: Optional[str] = None
     reason: Optional[str] = None
@@ -125,13 +132,13 @@ class EffectivePrice(BaseModel):
     quantity: int
     pack_size: int
     list_price: Decimal
-    comparable_price: Decimal            # total for `quantity` listings, after offers (+ shipping if requested)
+    comparable_price: Decimal  # total for `quantity` listings, after offers (+ shipping if requested)
     per_item_price: Decimal
     shipping_included: bool
     tax_treatment: TaxTreatment
     lines: List[BreakdownLine]
     flags: List[str] = Field(default_factory=list)
-    visible_conditions: List[str] = Field(default_factory=list)   # conditions attached to applied offers
+    visible_conditions: List[str] = Field(default_factory=list)  # conditions attached to applied offers
     unapplied_offer_ids: List[str] = Field(default_factory=list)
 
 
@@ -190,9 +197,16 @@ def compute_effective_price(
         why = _ineligible_reason(off, subtotal, quantity, basis, assume_conditions, at)
         if why:
             unapplied.append(off.offer_id)
-            lines.append(BreakdownLine(label=off.description or off.offer_type.value, amount=Decimal(0),
-                                       applied=False, offer_id=off.offer_id, reason=why,
-                                       conditions=sorted(c.value for c in off.conditions)))
+            lines.append(
+                BreakdownLine(
+                    label=off.description or off.offer_type.value,
+                    amount=Decimal(0),
+                    applied=False,
+                    offer_id=off.offer_id,
+                    reason=why,
+                    conditions=sorted(c.value for c in off.conditions),
+                )
+            )
             if why.startswith("time window") and at is None:
                 flags.append("OFFER_WINDOW_UNCHECKED")
         else:
@@ -205,8 +219,14 @@ def compute_effective_price(
         nonlocal running
         s = _saving(off, running, unit, quantity)
         running -= s
-        lines.append(BreakdownLine(label=off.description or off.offer_type.value, amount=-money(s),
-                                   offer_id=off.offer_id, conditions=sorted(c.value for c in off.conditions)))
+        lines.append(
+            BreakdownLine(
+                label=off.description or off.offer_type.value,
+                amount=-money(s),
+                offer_id=off.offer_id,
+                conditions=sorted(c.value for c in off.conditions),
+            )
+        )
         visible.update(c.value for c in off.conditions)
 
     non_stack = [o for o in eligible if not o.stackable]
@@ -216,9 +236,15 @@ def compute_effective_price(
         unapplied += [o.offer_id for o in non_stack if o is not best]
         for o in non_stack:
             if o is not best:
-                lines.append(BreakdownLine(label=o.description or o.offer_type.value, amount=Decimal(0),
-                                           applied=False, offer_id=o.offer_id,
-                                           reason="not stackable; a larger non-stackable offer was applied"))
+                lines.append(
+                    BreakdownLine(
+                        label=o.description or o.offer_type.value,
+                        amount=Decimal(0),
+                        applied=False,
+                        offer_id=o.offer_id,
+                        reason="not stackable; a larger non-stackable offer was applied",
+                    )
+                )
     for off in eligible:
         if off.stackable:
             apply(off)
@@ -231,8 +257,14 @@ def compute_effective_price(
         else:
             fee = Decimal(str(shipping_fee))
             if free_shipping_threshold is not None and running >= Decimal(str(free_shipping_threshold)):
-                lines.append(BreakdownLine(label="Shipping (waived at threshold)", amount=Decimal(0), applied=False,
-                                           reason="free shipping threshold met"))
+                lines.append(
+                    BreakdownLine(
+                        label="Shipping (waived at threshold)",
+                        amount=Decimal(0),
+                        applied=False,
+                        reason="free shipping threshold met",
+                    )
+                )
             else:
                 running += fee
                 ship_included = True
@@ -245,15 +277,30 @@ def compute_effective_price(
 
     total = money(running)
     return EffectivePrice(
-        currency=currency, basis=basis, quantity=quantity, pack_size=pack_size, list_price=money(price),
-        comparable_price=total, per_item_price=money(total / (quantity * pack_size)), shipping_included=ship_included,
-        tax_treatment=tax_treatment, lines=lines, flags=sorted(set(flags)), visible_conditions=sorted(visible),
+        currency=currency,
+        basis=basis,
+        quantity=quantity,
+        pack_size=pack_size,
+        list_price=money(price),
+        comparable_price=total,
+        per_item_price=money(total / (quantity * pack_size)),
+        shipping_included=ship_included,
+        tax_treatment=tax_treatment,
+        lines=lines,
+        flags=sorted(set(flags)),
+        visible_conditions=sorted(visible),
         unapplied_offer_ids=sorted(set(unapplied)),
     )
 
 
-def _ineligible_reason(off: Offer, subtotal: Decimal, quantity: int, basis: PriceBasis,
-                       assume: FrozenSet[Condition], at: Optional[datetime]) -> Optional[str]:
+def _ineligible_reason(
+    off: Offer,
+    subtotal: Decimal,
+    quantity: int,
+    basis: PriceBasis,
+    assume: FrozenSet[Condition],
+    at: Optional[datetime],
+) -> Optional[str]:
     if at is not None:
         if off.valid_from and at < off.valid_from:
             return "time window: not started"
@@ -283,6 +330,7 @@ class FxError(ValueError):
 
 class FxRates(BaseModel):
     """Explicit, dated rate table. `rates[c]` = units of currency c per 1 unit of `base`."""
+
     base: str
     rates: Dict[str, Decimal]
     as_of: datetime

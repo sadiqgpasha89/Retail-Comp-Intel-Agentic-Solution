@@ -37,13 +37,14 @@ class AgenticMetrics(BaseModel):
     tool_success_rate: Optional[float] = None
     reflection_correction_rate: Optional[float] = None
     hitl_escalation_rate: Optional[float] = None
-    llm_answers_used: Optional[int] = None      # analyses where a real model proposal was applied
-    llm_fallbacks: Optional[int] = None         # a model is configured, but the rules decided
+    llm_answers_used: Optional[int] = None  # analyses where a real model proposal was applied
+    llm_fallbacks: Optional[int] = None  # a model is configured, but the rules decided
 
 
 class RAGQualityMetrics(BaseModel):
     """Intentionally empty: groundedness is scored per answer by ``llmops.guardrails`` and
     by offline evals; no aggregate is tracked in-process."""
+
     faithfulness_score_avg: Optional[float] = None
     hallucination_rate_avg: Optional[float] = None
 
@@ -74,8 +75,7 @@ class Comprehensive5PlaneMetrics(BaseModel):
     rag: Optional[RAGQualityMetrics] = None
     ml: Optional[MLSystemMetrics] = None
     data_provenance: str = (
-        "In-process counters over analyses run since startup on demo/synthetic data. "
-        "Omitted fields are not measured."
+        "In-process counters over analyses run since startup on demo/synthetic data. Omitted fields are not measured."
     )
 
 
@@ -187,11 +187,7 @@ class MetricsEngine:
             phantom_stock_isolation_rate=round(self.phantoms / n, 4) if has else None,
             repricing_actions_triggered=self.repricing_actions if has else None,
         )
-        po = (
-            round(self.plan_optimality_sum / self.plan_optimality_n, 4)
-            if self.plan_optimality_n
-            else None
-        )
+        po = round(self.plan_optimality_sum / self.plan_optimality_n, 4) if self.plan_optimality_n else None
         agent = AgenticMetrics(
             llm_answers_used=self.llm_used if has else None,
             llm_fallbacks=self.llm_fallbacks if has else None,
@@ -200,18 +196,14 @@ class MetricsEngine:
             plan_optimality_ratio=po,
             tool_success_rate=round(self.tool_success_count / total_tools, 4) if total_tools else None,
             reflection_correction_rate=(
-                round(self.reflection_corrections / self.agentic_escalations, 4)
-                if self.agentic_escalations
-                else None
+                round(self.reflection_corrections / self.agentic_escalations, 4) if self.agentic_escalations else None
             ),
             hitl_escalation_rate=round(self.hitl_escalations / n, 4) if has else None,
         )
         rag_q = RAGQualityMetrics()
         ml_s = MLSystemMetrics(
             psi_distribution_score=round(psi_score, 4) if psi_score is not None else None,
-            wasserstein_embedding_distance=(
-                round(wasserstein_dist, 4) if wasserstein_dist is not None else None
-            ),
+            wasserstein_embedding_distance=(round(wasserstein_dist, 4) if wasserstein_dist is not None else None),
         )
         return Comprehensive5PlaneMetrics(
             business=biz,

@@ -75,7 +75,15 @@ ROUTES = {
 
 
 def _call(client, method, path, headers=None):
-    url = path.replace("{task_id}", "x").replace("{rec_id}", "x").replace("{source_id}", "x").replace("{decision_id}", "x").replace("{run_id}", "x").replace("{listing_id}", "x").replace("{sku}", "x")
+    url = (
+        path.replace("{task_id}", "x")
+        .replace("{rec_id}", "x")
+        .replace("{source_id}", "x")
+        .replace("{decision_id}", "x")
+        .replace("{run_id}", "x")
+        .replace("{listing_id}", "x")
+        .replace("{sku}", "x")
+    )
     body = {"json": {}} if method in ("post", "put") else {}
     return client.request(method.upper(), url, headers=headers, **body)
 
@@ -83,7 +91,8 @@ def _call(client, method, path, headers=None):
 def test_the_route_table_is_complete():
     served = {
         (method, path)
-        for path, operations in app.openapi()["paths"].items() if path.startswith("/api")
+        for path, operations in app.openapi()["paths"].items()
+        if path.startswith("/api")
         for method in operations
     }
     assert served == set(ROUTES)
@@ -108,18 +117,22 @@ def test_route_admits_only_its_roles(oidc_client, bearer, method, path):
 
 # ---- token validation ----------------------------------------------------------------------------------------
 
+
 def _catalog(client, token, **headers):
     return client.get("/api/v1/catalog/internal", headers={"Authorization": f"Bearer {token}", **headers})
 
 
-@pytest.mark.parametrize("changes", [
-    {"exp": 1},
-    {"iss": "https://other.example.test/"},
-    {"aud": "another-api"},
-    {"drop": ("exp",)},
-    {"drop": ("sub",)},
-    {"drop": ("aud",)},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"exp": 1},
+        {"iss": "https://other.example.test/"},
+        {"aud": "another-api"},
+        {"drop": ("exp",)},
+        {"drop": ("sub",)},
+        {"drop": ("aud",)},
+    ],
+)
 def test_invalid_claims_are_rejected(oidc_client, make_token, changes):
     assert _catalog(oidc_client, make_token(**changes)).status_code == 401
 
@@ -135,13 +148,16 @@ def test_untrusted_signatures_are_rejected(oidc_client, make_token):
         assert _catalog(oidc_client, token).status_code == 401
 
 
-@pytest.mark.parametrize("changes", [
-    {"tenant": "unknown-tenant"},
-    {"tenant": ["demo"]},
-    {"drop": ("tenant_id",)},
-    {"drop": ("roles",)},
-    {"role": "superuser"},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"tenant": "unknown-tenant"},
+        {"tenant": ["demo"]},
+        {"drop": ("tenant_id",)},
+        {"drop": ("roles",)},
+        {"role": "superuser"},
+    ],
+)
 def test_valid_token_without_a_served_tenant_or_role_is_forbidden(oidc_client, make_token, changes):
     assert _catalog(oidc_client, make_token(**changes)).status_code == 403
 
@@ -187,11 +203,17 @@ def test_unreachable_identity_provider_is_503(oidc_client, make_token):
 
 # ---- tenant isolation ----------------------------------------------------------------------------------------
 
+
 def test_sources_observations_and_audit_stay_in_their_tenant(oidc_client, bearer):
     acme, demo = bearer("admin", "acme"), bearer("admin", "demo")
     source = CompetitorSource(
-        source_id="s1", competitor_id="c1", merchant="M", country="US", currency="USD",
-        source_type=SourceType.MANUAL_UPLOAD, policy=SourcePolicy(permitted=True, basis="contract"),
+        source_id="s1",
+        competitor_id="c1",
+        merchant="M",
+        country="US",
+        currency="USD",
+        source_type=SourceType.MANUAL_UPLOAD,
+        policy=SourcePolicy(permitted=True, basis="contract"),
     ).model_dump(mode="json")
     csv = b"competitor_sku,title,price,currency,availability\nC-1,Widget,19.99,USD,in stock\n"
     history = "/api/v1/observations/history?kind=price&listing_id=C-1"
@@ -240,11 +262,15 @@ def test_catalog_graph_vectors_and_chaos_stay_in_their_tenant(oidc_client, beare
 
     own = {
         "internal_catalog": [dict(catalog_before[0], sku="ACME-INT-1")],
-        "competitor_catalog": [dict(
-            oidc_client.get("/api/v1/catalog/competitor", headers=demo).json()[0], competitor_sku="ACME-COMP-1")],
+        "competitor_catalog": [
+            dict(oidc_client.get("/api/v1/catalog/competitor", headers=demo).json()[0], competitor_sku="ACME-COMP-1")
+        ],
     }
     assert oidc_client.post("/api/v1/pipelines/load-realworld", json=own, headers=acme).status_code == 200
-    assert oidc_client.post("/api/v1/chaos/inject", json={"attack_type": "CURRENCY_SHOCK"}, headers=acme).status_code == 200
+    assert (
+        oidc_client.post("/api/v1/chaos/inject", json={"attack_type": "CURRENCY_SHOCK"}, headers=acme).status_code
+        == 200
+    )
 
     assert oidc_client.get("/api/v1/catalog/internal", headers=demo).json() == catalog_before
     assert oidc_client.get("/api/v1/graph/subgraph", headers=demo).json() == graph_before
@@ -286,32 +312,39 @@ def test_payload_text_cannot_leave_the_tenant_storage_folder():
 
 # ---- demo mode and startup -----------------------------------------------------------------------------------
 
+
 def _demo_get(monkeypatch, host="127.0.0.1", base_url="http://localhost", headers=None):
     monkeypatch.setattr(settings, "auth_mode", AuthMode.DEMO)
     with TestClient(app, base_url=base_url, client=(host, 50000)) as client:
         return client.get("/api/v1/catalog/internal", headers=headers)
 
 
-@pytest.mark.parametrize("kwargs", [
-    {},
-    {"host": "::1"},
-    {"base_url": "http://127.0.0.1:8000"},
-    {"headers": {"Origin": "http://localhost:3000"}},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"host": "::1"},
+        {"base_url": "http://127.0.0.1:8000"},
+        {"headers": {"Origin": "http://localhost:3000"}},
+    ],
+)
 def test_demo_mode_serves_this_computer(monkeypatch, kwargs):
     assert _demo_get(monkeypatch, **kwargs).status_code == 200
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"host": "10.0.0.7"},
-    {"host": "172.17.0.1"},
-    {"base_url": "http://retail.example.com"},
-    {"headers": {"Origin": "https://evil.example.com"}},
-    {"headers": {"Origin": "null"}},
-    {"headers": {"Sec-Fetch-Site": "cross-site"}},
-    {"headers": {"X-Forwarded-For": "203.0.113.9"}},
-    {"headers": {"Forwarded": "for=203.0.113.9"}},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"host": "10.0.0.7"},
+        {"host": "172.17.0.1"},
+        {"base_url": "http://retail.example.com"},
+        {"headers": {"Origin": "https://evil.example.com"}},
+        {"headers": {"Origin": "null"}},
+        {"headers": {"Sec-Fetch-Site": "cross-site"}},
+        {"headers": {"X-Forwarded-For": "203.0.113.9"}},
+        {"headers": {"Forwarded": "for=203.0.113.9"}},
+    ],
+)
 def test_demo_mode_refuses_everything_else(monkeypatch, kwargs):
     assert _demo_get(monkeypatch, **kwargs).status_code == 403
 
@@ -322,11 +355,14 @@ def test_demo_mode_cannot_start_in_production():
         build_authenticator(cfg)
 
 
-@pytest.mark.parametrize("changes", [
-    {},
-    {"oidc_issuer": "https://i/", "oidc_audience": "a"},
-    {"oidc_issuer": "https://i/", "oidc_audience": "a", "oidc_jwks_url": "http://i/jwks"},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"oidc_issuer": "https://i/", "oidc_audience": "a"},
+        {"oidc_issuer": "https://i/", "oidc_audience": "a", "oidc_jwks_url": "http://i/jwks"},
+    ],
+)
 def test_startup_fails_without_a_complete_login_configuration(monkeypatch, changes):
     values = {"auth_mode": AuthMode.OIDC, "oidc_issuer": "", "oidc_audience": "", "oidc_jwks_url": "", **changes}
     for name, value in values.items():

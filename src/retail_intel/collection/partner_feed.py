@@ -101,14 +101,19 @@ class PartnerFeedAdapter:
         if since:
             params["updated_since"] = since
         try:
-            with httpx.Client(transport=self._transport, timeout=settings.feed_timeout_seconds,
-                              follow_redirects=False, trust_env=False) as client:
+            with httpx.Client(
+                transport=self._transport,
+                timeout=settings.feed_timeout_seconds,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
                 with client.stream("GET", feed.url, params=params, headers=headers) as response:
                     status = response.status_code
                     if status == 429 or status >= 500:
                         after = response.headers.get("retry-after", "")
-                        raise TransientFeedError(f"The feed answered HTTP {status}",
-                                                 min(float(after), 3600) if after.isdigit() else None)
+                        raise TransientFeedError(
+                            f"The feed answered HTTP {status}", min(float(after), 3600) if after.isdigit() else None
+                        )
                     if status != 200:
                         raise FeedError(f"The feed answered HTTP {status}")
                     body = bytearray()

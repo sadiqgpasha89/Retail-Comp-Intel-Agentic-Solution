@@ -65,14 +65,29 @@ class AuditLog:
         self.sink: AuditSink = sink or InMemoryAuditSink()
         self._lock = threading.Lock()
 
-    def record(self, actor: str, action: str, entity_type: str, entity_id: str,
-               details: Optional[Dict[str, Any]] = None, ts: Optional[datetime] = None) -> AuditEvent:
+    def record(
+        self,
+        actor: str,
+        action: str,
+        entity_type: str,
+        entity_id: str,
+        details: Optional[Dict[str, Any]] = None,
+        ts: Optional[datetime] = None,
+    ) -> AuditEvent:
         # The transaction stops another process from linking to the same previous event.
         with self.sink.transaction(), self._lock:
             prev = self.sink.last_hash()
-            ev = AuditEvent(event_id=f"aud_{uuid.uuid4().hex}", ts=ts or datetime.now(timezone.utc), actor=actor,
-                            action=action, entity_type=entity_type, entity_id=entity_id,
-                            details=details or {}, prev_hash=prev, hash="")
+            ev = AuditEvent(
+                event_id=f"aud_{uuid.uuid4().hex}",
+                ts=ts or datetime.now(timezone.utc),
+                actor=actor,
+                action=action,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                details=details or {},
+                prev_hash=prev,
+                hash="",
+            )
             ev.hash = compute_hash(ev)
             self.sink.append(ev)
             return ev

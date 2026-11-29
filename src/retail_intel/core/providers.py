@@ -67,11 +67,11 @@ class GCPCloudStorageProvider(BaseStorageProvider):
         if self._client is None:
             try:
                 from google.cloud import storage  # type: ignore
+
                 self._client = storage.Client()
             except ImportError:
                 raise RuntimeError(
-                    "google-cloud-storage is not installed. "
-                    "Install it with: pip install google-cloud-storage"
+                    "google-cloud-storage is not installed. Install it with: pip install google-cloud-storage"
                 )
         return self._client
 
@@ -163,11 +163,11 @@ class GCPPubSubStreamProvider(BaseStreamProvider):
         if self._publisher is None:
             try:
                 from google.cloud import pubsub_v1  # type: ignore
+
                 self._publisher = pubsub_v1.PublisherClient()
             except ImportError:
                 raise RuntimeError(
-                    "google-cloud-pubsub is not installed. "
-                    "Install it with: pip install google-cloud-pubsub"
+                    "google-cloud-pubsub is not installed. Install it with: pip install google-cloud-pubsub"
                 )
         return self._publisher
 
@@ -350,6 +350,7 @@ class GeminiLLMProvider(BaseLLMProvider):
 # ==========================================
 # 5. Provider Factory Functions
 # ==========================================
+
 
 def get_storage_provider() -> BaseStorageProvider:
     if settings.execution_mode == ExecutionMode.GCP and settings.gcp_gcs_bucket_payloads:

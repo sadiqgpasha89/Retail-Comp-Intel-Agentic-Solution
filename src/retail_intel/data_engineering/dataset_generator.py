@@ -10,7 +10,13 @@ logger = get_logger("data_engineering.dataset_generator")
 
 CATEGORIES_TAXONOMY: Dict[str, Dict[str, Any]] = {
     "Consumer Electronics": {
-        "subcategories": ["Audio & Sound", "Television & Video", "Smartphones & Tablets", "Smart Home IoT", "Computing & Laptops"],
+        "subcategories": [
+            "Audio & Sound",
+            "Television & Video",
+            "Smartphones & Tablets",
+            "Smart Home IoT",
+            "Computing & Laptops",
+        ],
         "oems": [
             {"id": "OEM-AUDIO-SHENZHEN-88", "name": "Shenzhen Acoustic Fab", "region": "Shenzhen, CN"},
             {"id": "OEM-DISPLAYS-KOREA-12", "name": "Gumi Precision Displays", "region": "Gumi, KR"},
@@ -31,7 +37,13 @@ CATEGORIES_TAXONOMY: Dict[str, Dict[str, Any]] = {
         ],
     },
     "Home & Living": {
-        "subcategories": ["Office Chairs", "Standing Desks", "Living Room Seating", "Ergonomic Accessories", "Modern Lighting"],
+        "subcategories": [
+            "Office Chairs",
+            "Standing Desks",
+            "Living Room Seating",
+            "Ergonomic Accessories",
+            "Modern Lighting",
+        ],
         "oems": [
             {"id": "OEM-FURN-DONGGUAN-99", "name": "Dongguan Ergonomic Mechanics", "region": "Dongguan, CN"},
             {"id": "OEM-WOOD-VIETNAM-22", "name": "Binh Duong Woodcrafts", "region": "Binh Duong, VN"},
@@ -48,7 +60,13 @@ CATEGORIES_TAXONOMY: Dict[str, Dict[str, Any]] = {
         ],
     },
     "Apparel & Fashion": {
-        "subcategories": ["Athletic Footwear", "Outerwear & Jackets", "Activewear Performance", "Premium Denim", "Accessories"],
+        "subcategories": [
+            "Athletic Footwear",
+            "Outerwear & Jackets",
+            "Activewear Performance",
+            "Premium Denim",
+            "Accessories",
+        ],
         "oems": [
             {"id": "OEM-TEXTILE-PORTUGAL-18", "name": "Porto Technical Fabrics", "region": "Porto, PT"},
             {"id": "OEM-SHOES-INDONESIA-41", "name": "Java Athletic Footwear Fab", "region": "Surabaya, ID"},
@@ -64,7 +82,13 @@ CATEGORIES_TAXONOMY: Dict[str, Dict[str, Any]] = {
         ],
     },
     "Grocery & Gourmet": {
-        "subcategories": ["Specialty Coffee & Tea", "Artisan Pantry", "Healthy Snacks", "Organic Condiments", "Cold Beverages"],
+        "subcategories": [
+            "Specialty Coffee & Tea",
+            "Artisan Pantry",
+            "Healthy Snacks",
+            "Organic Condiments",
+            "Cold Beverages",
+        ],
         "oems": [
             {"id": "OEM-COFFEE-COLOMBIA-05", "name": "Medellin Highland Roasters", "region": "Medellin, CO"},
             {"id": "OEM-ORGANIC-OREGON-14", "name": "Pacific Bio-Organics", "region": "Oregon, US"},
@@ -80,7 +104,12 @@ CATEGORIES_TAXONOMY: Dict[str, Dict[str, Any]] = {
         ],
     },
     "Tools & Hardware": {
-        "subcategories": ["Cordless Power Drills", "Mechanics Tool Sets", "Heavy Duty Workbenches", "Measurement & Lasers"],
+        "subcategories": [
+            "Cordless Power Drills",
+            "Mechanics Tool Sets",
+            "Heavy Duty Workbenches",
+            "Measurement & Lasers",
+        ],
         "oems": [
             {"id": "OEM-TOOLS-GERMANY-07", "name": "Stuttgart Precision Tools", "region": "Stuttgart, DE"},
             {"id": "OEM-METALS-OHIO-55", "name": "Midwest Forging Works", "region": "Ohio, US"},
@@ -280,17 +309,19 @@ class DatasetGenerator:
             comp_id, comp_name, comp_domain, comp_tier = COMPETITORS_POOL[idx % len(COMPETITORS_POOL)]
             comp_sku = f"{comp_id.split('-')[1]}-{cat_name[:3].upper()}-{idx:03d}"
 
-            challenge_type = self.random.choice([
-                "EXACT_GTIN",
-                "DYNAMIC_COUPON",
-                "DECEPTIVE_MULTIPACK",
-                "PRIVATE_LABEL_OEM",
-                "PHANTOM_STOCK",
-                "HONEYPOT_TRAP",
-                "MULTIMODAL_CLASH",
-                "MAP_VIOLATION",
-                "STANDARD_MATCH",
-            ])
+            challenge_type = self.random.choice(
+                [
+                    "EXACT_GTIN",
+                    "DYNAMIC_COUPON",
+                    "DECEPTIVE_MULTIPACK",
+                    "PRIVATE_LABEL_OEM",
+                    "PHANTOM_STOCK",
+                    "HONEYPOT_TRAP",
+                    "MULTIMODAL_CLASH",
+                    "MAP_VIOLATION",
+                    "STANDARD_MATCH",
+                ]
+            )
 
             base_price = round(retail_price * self.random.uniform(0.90, 1.05), 2)
             coupon = 0.0
@@ -365,9 +396,7 @@ class DatasetGenerator:
 
         return internal_catalog, competitor_catalog
 
-    def generate_large_scale_dataset(
-        self, total_datapoints: int = 20000
-    ) -> Dict[str, Any]:
+    def generate_large_scale_dataset(self, total_datapoints: int = 20000) -> Dict[str, Any]:
         """Generates 20,000+ data points including catalog SKUs, time-series observations, and pricing histories."""
         sku_count = max(48, min(500, total_datapoints // 40))
         internal_catalog, competitor_catalog = self.generate_enterprise_catalogs(sku_count)
@@ -384,10 +413,14 @@ class DatasetGenerator:
         for comp_item in competitor_catalog:
             base_p = comp_item["final_effective_price"]
             for step in range(obs_per_sku):
-                days_ago = (step % 30)
+                days_ago = step % 30
                 ts = now_ts - (days_ago * day_seconds)
                 price_jitter = round(base_p * self.random.uniform(0.95, 1.05), 2)
-                stock = "OUT_OF_STOCK" if (step == 0 and comp_item["is_phantom_stock"]) else ("IN_STOCK" if self.random.random() > 0.08 else "LOW_STOCK")
+                stock = (
+                    "OUT_OF_STOCK"
+                    if (step == 0 and comp_item["is_phantom_stock"])
+                    else ("IN_STOCK" if self.random.random() > 0.08 else "LOW_STOCK")
+                )
                 obs = {
                     "observation_id": f"OBS-{obs_counter:07d}",
                     "competitor_id": comp_item["competitor_id"],
@@ -405,7 +438,12 @@ class DatasetGenerator:
                 obs_counter += 1
 
         total_count = len(internal_catalog) + len(competitor_catalog) + len(observations)
-        logger.info("Generated large-scale dataset", total_datapoints=total_count, competitors=len(COMPETITORS_POOL), categories=len(CATEGORIES_TAXONOMY))
+        logger.info(
+            "Generated large-scale dataset",
+            total_datapoints=total_count,
+            competitors=len(COMPETITORS_POOL),
+            categories=len(CATEGORIES_TAXONOMY),
+        )
 
         return {
             "total_datapoints": total_count,
@@ -415,8 +453,7 @@ class DatasetGenerator:
             "competitor_catalog": competitor_catalog,
             "observations": observations,
             "competitors_universe": [
-                {"id": c[0], "name": c[1], "domain": c[2], "tier": c[3]}
-                for c in COMPETITORS_POOL
+                {"id": c[0], "name": c[1], "domain": c[2], "tier": c[3]} for c in COMPETITORS_POOL
             ],
             "categories_universe": list(CATEGORIES_TAXONOMY.keys()),
         }

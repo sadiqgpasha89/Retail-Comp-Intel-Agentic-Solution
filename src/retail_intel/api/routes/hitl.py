@@ -41,11 +41,20 @@ def _decide(state, decision: HITLDecision, reviewer: str) -> HITLTask:
                     new_class = record.proposed_class
                 else:
                     new_class = MatchClass.DIRECT_SUBSTITUTE  # the weakest class that allows price comparison
-                record.apply_override(reviewer, new_class, decision.analyst_notes or decision.decision,
-                                      internal_sku=decision.override_target_sku)
+                record.apply_override(
+                    reviewer,
+                    new_class,
+                    decision.analyst_notes or decision.decision,
+                    internal_sku=decision.override_target_sku,
+                )
                 state.match_decisions[record.decision_id] = record
-                state.audit_log.record(reviewer, "match_override", "match_decision", record.decision_id,
-                                       {"decision": decision.decision, "class": new_class.value})
+                state.audit_log.record(
+                    reviewer,
+                    "match_override",
+                    "match_decision",
+                    record.decision_id,
+                    {"decision": decision.decision, "class": new_class.value},
+                )
     # Feed into Page-Hinkley concept drift test
     state.drift_radar.record_match_feedback(is_correct=(decision.decision in ["APPROVE", "CONFIRM"]))
     return task
@@ -60,15 +69,15 @@ async def get_hitl_queue(request: Request):
 
 
 @router.post("/decision", response_model=HITLTask)
-async def submit_hitl_decision(decision: HITLDecision, request: Request,
-                               principal: Principal = Depends(can_analyze)):
+async def submit_hitl_decision(decision: HITLDecision, request: Request, principal: Principal = Depends(can_analyze)):
     """Submits analyst approval, rejection, or manual override."""
     return _decide(get_app_state(request), decision, principal.subject)
 
 
 @router.post("/resolve/{task_id}")
-async def resolve_hitl_task(task_id: str, req: HITLResolveRequest, request: Request,
-                            principal: Principal = Depends(can_analyze)):
+async def resolve_hitl_task(
+    task_id: str, req: HITLResolveRequest, request: Request, principal: Principal = Depends(can_analyze)
+):
     """Convenience endpoint resolving HITL task by task_id in path."""
     decision = HITLDecision(
         task_id=task_id,

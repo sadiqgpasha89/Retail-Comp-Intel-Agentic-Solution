@@ -79,7 +79,7 @@ def _scan_template(src, i, templates):
             i += 2
         elif src.startswith("${", i):
             end = _scan_code(src, i + 2, templates, closing="}")
-            expressions.append(src[i + 2:end].strip())
+            expressions.append(src[i + 2 : end].strip())
             i = end + 1
         else:
             text.append(src[i])
@@ -118,7 +118,14 @@ def _blank_calls(expr, name):
 
 
 # Helpers in app.js that return escaped values or markup. Names ending in Html are covered too.
-SAFE_CALLS = ("escapeHtml", "formatStreamDetails", "formatMoney", "deliveryText", "renderEstimate", "renderPriceBreakdown")
+SAFE_CALLS = (
+    "escapeHtml",
+    "formatStreamDetails",
+    "formatMoney",
+    "deliveryText",
+    "renderEstimate",
+    "renderPriceBreakdown",
+)
 
 
 def is_safe(expr):
@@ -140,13 +147,26 @@ def html_templates():
 
 
 def test_checker_rejects_unescaped_values():
-    for expr in ["item.title", "a.title || 'x'", "ok ? item.title : ''", "'<b>' + item.title",
-                 "escapeHtml(a) + b", "list.map(x => `<li>${x}</li>`).join('')", "list.join(', ')",
-                 "list.map(String).join(', ')"]:
+    for expr in [
+        "item.title",
+        "a.title || 'x'",
+        "ok ? item.title : ''",
+        "'<b>' + item.title",
+        "escapeHtml(a) + b",
+        "list.map(x => `<li>${x}</li>`).join('')",
+        "list.join(', ')",
+        "list.map(String).join(', ')",
+    ]:
         assert not is_safe(expr), expr
-    for expr in ["escapeHtml(item.title)", "stepsHtml", "linksHtml || '<p></p>'",
-                 "ok ? `<h3>${escapeHtml(a)}</h3>` : ''", "formatStreamDetails(step.details)",
-                 "e.items.map(escapeHtml).join(', ')", "rowsHtml(s.history, p => `${escapeHtml(p.at)}`)"]:
+    for expr in [
+        "escapeHtml(item.title)",
+        "stepsHtml",
+        "linksHtml || '<p></p>'",
+        "ok ? `<h3>${escapeHtml(a)}</h3>` : ''",
+        "formatStreamDetails(step.details)",
+        "e.items.map(escapeHtml).join(', ')",
+        "rowsHtml(s.history, p => `${escapeHtml(p.at)}`)",
+    ]:
         assert is_safe(expr), expr
 
 
@@ -155,15 +175,19 @@ def test_scanner_finds_the_dashboard_templates():
 
 
 def test_every_value_in_an_html_template_is_escaped():
-    unsafe = [f"line {line}: ${{{expr}}}"
-              for line, _, expressions in html_templates()
-              for expr in expressions if not is_safe(expr)]
+    unsafe = [
+        f"line {line}: ${{{expr}}}"
+        for line, _, expressions in html_templates()
+        for expr in expressions
+        if not is_safe(expr)
+    ]
     assert not unsafe, "\n".join(unsafe)
 
 
 def test_html_variables_are_built_from_markup():
     declarations = re.findall(
-        r"\b(?:const|let|var)\s+(\w+Html)\s*=\s*([^\n]*\.map\(.*?\.join\(|.*?;[ \t]*\n)", SOURCE, re.S)
+        r"\b(?:const|let|var)\s+(\w+Html)\s*=\s*([^\n]*\.map\(.*?\.join\(|.*?;[ \t]*\n)", SOURCE, re.S
+    )
     assert declarations
     for name, value in declarations:
         # A template (its values are checked above) or fixed strings, never a bare data field.
@@ -183,14 +207,14 @@ def test_no_inline_event_handlers_in_generated_markup():
 
 
 def test_a_failed_analysis_is_shown_to_the_user():
-    body = SOURCE[SOURCE.index("async function analyzeSingleSku("):]
-    body = body[:body.index("\n}")]
+    body = SOURCE[SOURCE.index("async function analyzeSingleSku(") :]
+    body = body[: body.index("\n}")]
     assert "if (!res.ok) return" not in body
     assert "renderAnalysisError(sku, err.message)" in body
 
 
 def test_escape_helper_covers_html_metacharacters():
-    body = SOURCE[SOURCE.index("function escapeHtml("):]
-    body = body[:body.index("\n}")]
+    body = SOURCE[SOURCE.index("function escapeHtml(") :]
+    body = body[: body.index("\n}")]
     for entity in ("&amp;", "&lt;", "&gt;", "&quot;", "&#39;"):
         assert entity in body

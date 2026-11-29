@@ -23,6 +23,7 @@ class BenchmarkRunReport(BaseModel):
 
 class GoldenBenchmarkRunner:
     """Evaluates agent and ML equivalence decisions against the ground-truth benchmark suite."""
+
     def __init__(self, benchmark_path: Path | None = None):
         self.benchmark_path = benchmark_path or settings.golden_benchmark_path
 
@@ -67,18 +68,20 @@ class GoldenBenchmarkRunner:
                 passed += 1
                 per_class_passes[c_class] = per_class_passes.get(c_class, 0) + 1
 
-            detailed.append({
-                "benchmark_id": b["benchmark_id"],
-                "competitor_sku": comp_sku,
-                "challenge_class": c_class,
-                "expected": b["expected_match_type"],
-                "expected_class": b.get("expected_match_class"),
-                "actual_class": decision.get("match_class") if decision else None,
-                "actual": decision.get("verdict") if decision else "MISSING",
-                "expected_target": b["expected_target_sku"],
-                "actual_target": (decision.get("target_sku") or decision.get("internal_sku")) if decision else None,
-                "passed": is_pass,
-            })
+            detailed.append(
+                {
+                    "benchmark_id": b["benchmark_id"],
+                    "competitor_sku": comp_sku,
+                    "challenge_class": c_class,
+                    "expected": b["expected_match_type"],
+                    "expected_class": b.get("expected_match_class"),
+                    "actual_class": decision.get("match_class") if decision else None,
+                    "actual": decision.get("verdict") if decision else "MISSING",
+                    "expected_target": b["expected_target_sku"],
+                    "actual_target": (decision.get("target_sku") or decision.get("internal_sku")) if decision else None,
+                    "passed": is_pass,
+                }
+            )
 
         class_acc = {
             cls_name: round(per_class_passes.get(cls_name, 0) / count, 4)

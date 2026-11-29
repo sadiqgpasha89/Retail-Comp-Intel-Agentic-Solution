@@ -15,10 +15,10 @@ logger = get_logger("datascience.tier2_ml.cross_encoder")
 
 
 class DecisionSplit(str, Enum):
-    AUTO_COMMIT = "AUTO_COMMIT"                 # tau >= 0.92
-    AGENTIC_ESCALATION = "AGENTIC_ESCALATION"   # 0.65 <= tau < 0.92
-    HUMAN_REVIEW = "HUMAN_REVIEW"               # 0.40 <= tau < 0.65
-    REJECT = "REJECT"                           # tau < 0.40, or not a finite number
+    AUTO_COMMIT = "AUTO_COMMIT"  # tau >= 0.92
+    AGENTIC_ESCALATION = "AGENTIC_ESCALATION"  # 0.65 <= tau < 0.92
+    HUMAN_REVIEW = "HUMAN_REVIEW"  # 0.40 <= tau < 0.65
+    REJECT = "REJECT"  # tau < 0.40, or not a finite number
 
 
 class ScoredCandidatePair(BaseModel):

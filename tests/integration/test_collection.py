@@ -62,10 +62,19 @@ class Clock:
 
 def _source(url="https://feed.partner.example/v1/listings", **changes):
     policy = changes.pop("policy", SourcePolicy(permitted=True, basis="Partner agreement 2026-11"))
-    return CompetitorSource(**{
-        "source_id": "partner", "competitor_id": "COMP-PARTNER", "merchant": "Partner Shop", "country": "US",
-        "currency": "USD", "source_type": SourceType.PARTNER_FEED, "policy": policy,
-        "feed": FeedConfig(url=url, token_env="FEED_TOKEN_DEMO_PARTNER"), **changes})
+    return CompetitorSource(
+        **{
+            "source_id": "partner",
+            "competitor_id": "COMP-PARTNER",
+            "merchant": "Partner Shop",
+            "country": "US",
+            "currency": "USD",
+            "source_type": SourceType.PARTNER_FEED,
+            "policy": policy,
+            "feed": FeedConfig(url=url, token_env="FEED_TOKEN_DEMO_PARTNER"),
+            **changes,
+        }
+    )
 
 
 @pytest.fixture
@@ -80,13 +89,19 @@ def setup(test_client, monkeypatch):
 
 # ---- contract and incremental collection ---------------------------------------------------------------------
 
+
 def test_on_demand_collection_reads_all_pages_with_provenance_and_quarantine(setup):
     client, state, service, feed, _ = setup
     queued = client.post("/api/v1/sources/partner/runs").json()
     assert queued["status"] == "QUEUED"
     run = service.work_once("w1")
     assert (run.status, run.pages, run.rows, run.rows_rejected, run.rows_quarantined) == (
-        RunStatus.SUCCEEDED, 2, 5, 1, 1)
+        RunStatus.SUCCEEDED,
+        2,
+        5,
+        1,
+        1,
+    )
     assert run.listings_added == 3 and run.listings_not_comparable == ["P-EUR"]
 
     first, second = feed.requests
@@ -96,7 +111,10 @@ def test_on_demand_collection_reads_all_pages_with_provenance_and_quarantine(set
     [obs] = client.get("/api/v1/observations/history?kind=price&listing_id=P-COFFEE").json()
     prov = obs["provenance"]
     assert (prov["collection_method"], prov["run_id"], prov["source_url"]) == (
-        "PARTNER_FEED", run.run_id, "https://feed.partner.example/v1/listings")
+        "PARTNER_FEED",
+        run.run_id,
+        "https://feed.partner.example/v1/listings",
+    )
     assert state.observations.get_evidence(prov["evidence_uri"].rsplit("/", 1)[1]) == _page(None)
     assert prov["payload_hash"] == prov["evidence_uri"].rsplit("/", 1)[1]
     assert client.get("/api/v1/observations/history?kind=price&listing_id=P-HOSTILE").json() == []
@@ -111,7 +129,10 @@ def test_collected_listings_reach_the_analysis_that_the_api_uses(setup):
     catalog = {c["competitor_sku"]: c for c in client.get("/api/v1/catalog/competitor").json()}
     coffee = catalog["P-COFFEE"]
     assert (coffee["effective_price"], coffee["list_price"], coffee["competitor_name"]) == (
-        13.49, 15.99, "Partner Shop")
+        13.49,
+        15.99,
+        "Partner Shop",
+    )
     assert "P-HOSTILE" not in catalog
     # No FX table: the EUR listing is visible, and has no price rather than a one-to-one conversion.
     assert catalog["P-EUR"]["effective_price"] is None and "FX_RATE_MISSING" in catalog["P-EUR"]["price"]["flags"]
@@ -173,6 +194,7 @@ def test_a_file_import_reports_a_refused_sku_and_stores_nothing_for_it(setup):
 
 # ---- permission ----------------------------------------------------------------------------------------------
 
+
 def test_revoked_or_missing_permission_stops_collection(setup):
     client, state, service, feed, _ = setup
     service.enqueue("partner", "t")
@@ -224,10 +246,16 @@ def test_rate_limit_delays_the_run_without_a_failure(setup):
 
 # ---- failures, retry, dead letter, cancel, lease -------------------------------------------------------------
 
-@pytest.mark.parametrize("failure", [
-    httpx.Response(500), httpx.Response(429, headers={"retry-after": "5"}), httpx.ConnectError("down"),
-    httpx.ReadTimeout("slow"),
-])
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.Response(500),
+        httpx.Response(429, headers={"retry-after": "5"}),
+        httpx.ConnectError("down"),
+        httpx.ReadTimeout("slow"),
+    ],
+)
 def test_transient_failures_retry_from_the_failed_page(setup, failure):
     _, _, service, feed, clock = setup
     feed.script = [None, failure]
@@ -256,12 +284,17 @@ def test_repeated_failures_dead_letter_then_retry(setup):
     assert retried["status"] == "QUEUED" and retried["run_id"] != queued.run_id
 
 
-@pytest.mark.parametrize("answer", [
-    httpx.Response(401), httpx.Response(302, headers={"location": "https://evil.test/"}), httpx.Response(200, text="<html>"),
-    httpx.Response(200, json={"schema_version": "2", "listings": []}),
-    httpx.Response(200, json={"schema_version": "1", "listings": [], "extra": 1}),
-    httpx.Response(200, content=b" " * (5 * 1024 * 1024 + 1)),
-])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(401),
+        httpx.Response(302, headers={"location": "https://evil.test/"}),
+        httpx.Response(200, text="<html>"),
+        httpx.Response(200, json={"schema_version": "2", "listings": []}),
+        httpx.Response(200, json={"schema_version": "1", "listings": [], "extra": 1}),
+        httpx.Response(200, content=b" " * (5 * 1024 * 1024 + 1)),
+    ],
+)
 def test_permanent_failures_dead_letter_at_once(setup, answer):
     _, _, service, feed, _ = setup
     feed.script = [answer]
@@ -310,6 +343,7 @@ def test_an_expired_lease_is_taken_over_and_the_old_worker_writes_nothing(setup)
 
 # ---- scheduler -----------------------------------------------------------------------------------------------
 
+
 def test_scheduler_queues_each_due_time_once(setup):
     _, state, service, _, clock = setup
     state.source_registry.upsert(_source(schedule_cron="*/15 * * * *"))
@@ -325,14 +359,17 @@ def test_scheduler_queues_each_due_time_once(setup):
     assert len(service.schedule_due()) == 1  # missed times give one run
 
 
-@pytest.mark.parametrize("expression, after, now, due", [
-    ("0 9 * * *", "2026-11-29T08:00", "2026-11-29T09:00", True),
-    ("0 9 * * *", "2026-11-29T09:00", "2026-11-29T23:59", False),
-    ("30 6 * * 1", "2026-11-29T00:00", "2026-11-30T06:30", True),   # a Monday
-    ("30 6 * * 7", "2026-11-29T00:00", "2026-11-29T06:30", True),   # 7 is Sunday
-    ("0 0 1 * 1", "2026-11-30T12:00", "2026-12-01T00:00", True),    # day OR weekday
-    ("5-10/5 1,2 * 12 *", "2026-11-29T00:00", "2026-11-29T01:05", False),
-])
+@pytest.mark.parametrize(
+    "expression, after, now, due",
+    [
+        ("0 9 * * *", "2026-11-29T08:00", "2026-11-29T09:00", True),
+        ("0 9 * * *", "2026-11-29T09:00", "2026-11-29T23:59", False),
+        ("30 6 * * 1", "2026-11-29T00:00", "2026-11-30T06:30", True),  # a Monday
+        ("30 6 * * 7", "2026-11-29T00:00", "2026-11-29T06:30", True),  # 7 is Sunday
+        ("0 0 1 * 1", "2026-11-30T12:00", "2026-12-01T00:00", True),  # day OR weekday
+        ("5-10/5 1,2 * 12 *", "2026-11-29T00:00", "2026-11-29T01:05", False),
+    ],
+)
 def test_cron(expression, after, now, due):
     parse = lambda text: datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
     assert is_due(expression, parse(after), parse(now)) is due
@@ -350,14 +387,18 @@ def test_invalid_cron_is_refused(setup, expression):
 
 # ---- feed configuration safety --------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("url, token_env", [
-    ("http://feed.partner.example/v1", None),
-    ("https://evil.test/v1", None),
-    ("https://user:pw@feed.partner.example/v1", None),
-    ("https://feed.partner.example/v1?key=1", None),
-    ("https://feed.partner.example/v1", "GEMINI_API_KEY"),
-    ("https://feed.partner.example/v1", "FEED_TOKEN_ACME_PARTNER"),
-])
+
+@pytest.mark.parametrize(
+    "url, token_env",
+    [
+        ("http://feed.partner.example/v1", None),
+        ("https://evil.test/v1", None),
+        ("https://user:pw@feed.partner.example/v1", None),
+        ("https://feed.partner.example/v1?key=1", None),
+        ("https://feed.partner.example/v1", "GEMINI_API_KEY"),
+        ("https://feed.partner.example/v1", "FEED_TOKEN_ACME_PARTNER"),
+    ],
+)
 def test_unsafe_feed_configuration_is_refused(setup, url, token_env):
     body = _source().model_dump(mode="json")
     body["feed"] = {"url": url, "token_env": token_env}
@@ -376,6 +417,7 @@ def test_private_addresses_and_local_http_in_production_are_refused(monkeypatch)
 
 
 # ---- real worker process against a controlled test endpoint ----------------------------------------------------
+
 
 class Endpoint(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -408,12 +450,27 @@ def test_worker_process_collects_from_an_http_endpoint(tmp_path):
 
         now = datetime.now(timezone.utc)
         store.documents("collection_run", CollectionRun)["run_1"] = CollectionRun(
-            run_id="run_1", source_id="partner", trigger="manual", requested_by="t", created_at=now, not_before=now)
-        env = dict(os.environ, OBSERVATION_DB_PATH=str(database), TENANT_ID="demo", ADDITIONAL_TENANT_IDS="",
-                   APP_ENV="development", FEED_ALLOWED_HOSTS="127.0.0.1", FEED_ALLOW_LOCAL_HTTP="true",
-                   FEED_TOKEN_DEMO_PARTNER="test-token", LOCAL_STORAGE_DIR=str(tmp_path / "files"))
-        done = subprocess.run([sys.executable, "scripts/run_worker.py", "--once"], cwd=ROOT, env=env,
-                              capture_output=True, text=True, timeout=120)
+            run_id="run_1", source_id="partner", trigger="manual", requested_by="t", created_at=now, not_before=now
+        )
+        env = dict(
+            os.environ,
+            OBSERVATION_DB_PATH=str(database),
+            TENANT_ID="demo",
+            ADDITIONAL_TENANT_IDS="",
+            APP_ENV="development",
+            FEED_ALLOWED_HOSTS="127.0.0.1",
+            FEED_ALLOW_LOCAL_HTTP="true",
+            FEED_TOKEN_DEMO_PARTNER="test-token",
+            LOCAL_STORAGE_DIR=str(tmp_path / "files"),
+        )
+        done = subprocess.run(
+            [sys.executable, "scripts/run_worker.py", "--once"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
         assert done.returncode == 0, done.stderr[-2000:]
         run = store.documents("collection_run", CollectionRun)["run_1"]
         assert (run.status, run.pages, run.listings_added) == (RunStatus.SUCCEEDED, 2, 3), run.error
@@ -422,6 +479,7 @@ def test_worker_process_collects_from_an_http_endpoint(tmp_path):
 
 
 # ---- manual import and product master --------------------------------------------------------------------------
+
 
 def test_file_import_reaches_the_analysis(setup):
     client = setup[0]
@@ -447,8 +505,14 @@ def test_another_competitor_cannot_take_over_a_listing_id(setup):
     assert res["catalog"]["skipped_conflict"] == ["ZEN-TV-65-OLED"]
 
 
-PRODUCT = {"sku": "NEW-1", "title": "New Drill", "brand": "VoltMaster", "current_price": 80.0,
-           "cost_of_goods": 40.0, "gtin": generate_gtin14(77)}
+PRODUCT = {
+    "sku": "NEW-1",
+    "title": "New Drill",
+    "brand": "VoltMaster",
+    "current_price": 80.0,
+    "cost_of_goods": 40.0,
+    "gtin": generate_gtin14(77),
+}
 
 
 def _import(client, products, **options):
@@ -478,11 +542,20 @@ def test_product_import_dry_run_then_apply_and_reconcile(setup):
     assert client.get("/api/v1/audit/verify").json()["intact"] is True
 
 
-@pytest.mark.parametrize("products", [
-    [], [{**PRODUCT, "current_price": 0}], [{**PRODUCT, "gtin": "123"}], [{**PRODUCT, "sku": "../x"}],
-    [{**PRODUCT, "currency": "EUR"}], [{**PRODUCT, "unknown": 1}], [PRODUCT, PRODUCT],
-    [PRODUCT, {**PRODUCT, "sku": "NEW-2"}], [PRODUCT, {**PRODUCT, "sku": "NEW-2", "gtin": "", "brand": ""}],
-])
+@pytest.mark.parametrize(
+    "products",
+    [
+        [],
+        [{**PRODUCT, "current_price": 0}],
+        [{**PRODUCT, "gtin": "123"}],
+        [{**PRODUCT, "sku": "../x"}],
+        [{**PRODUCT, "currency": "EUR"}],
+        [{**PRODUCT, "unknown": 1}],
+        [PRODUCT, PRODUCT],
+        [PRODUCT, {**PRODUCT, "sku": "NEW-2"}],
+        [PRODUCT, {**PRODUCT, "sku": "NEW-2", "gtin": "", "brand": ""}],
+    ],
+)
 def test_an_invalid_product_import_changes_nothing(setup, products):
     client = setup[0]
     before = client.get("/api/v1/catalog/internal").json()
