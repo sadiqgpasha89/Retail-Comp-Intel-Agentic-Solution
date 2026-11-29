@@ -3,11 +3,13 @@
 import asyncio
 import hashlib
 import json
+import re
 import time
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.core.providers import BaseStorageProvider, get_storage_provider
 
@@ -56,8 +58,9 @@ class RawCrawlEvent(BaseModel):
 class IngestionPipeline:
     """Enterprise Ingestion Engine with honeypot defense and phantom inventory verification."""
 
-    def __init__(self, storage: Optional[BaseStorageProvider] = None):
+    def __init__(self, storage: Optional[BaseStorageProvider] = None, tenant_id: str = settings.tenant_id):
         self.storage = storage or get_storage_provider()
+        self.tenant_id = tenant_id
         self.ingested_count: int = 0
         self.honeypots_intercepted: int = 0
         self.phantoms_intercepted: int = 0
@@ -119,7 +122,9 @@ class IngestionPipeline:
         payload_hash = hashlib.sha256(payload_bytes).hexdigest()
         event_id = f"evt_{payload.competitor_sku}_{int(time.time() * 1000)}"
 
-        storage_key = f"raw_ingest/{payload.competitor_id}/{event_id}.json"
+        # Payload text must not add path segments, or a catalog could write into another tenant's folder.
+        competitor_dir, file_name = (re.sub(r"[^A-Za-z0-9_-]", "_", v) for v in (payload.competitor_id, event_id))
+        storage_key = f"raw_ingest/{self.tenant_id}/{competitor_dir}/{file_name}.json"
         storage_uri = await self.storage.put_payload(storage_key, payload.model_dump())
 
         return RawCrawlEvent(

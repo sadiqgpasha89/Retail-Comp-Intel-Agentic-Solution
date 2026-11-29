@@ -22,10 +22,11 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 | ADR-010 | Report only measured metrics; unmeasured means omitted | Accepted |
 | ADR-011 | Decimal money and explicit units, tax, shipping and conditions | Accepted |
 | ADR-012 | Availability: unknown is not out-of-stock; phantom inventory is a hypothesis | Accepted |
-| ADR-013 | Demo identity headers instead of real auth, until B-01 | Accepted (temporary) |
+| ADR-013 | Demo identity headers instead of real auth, until B-01 | Superseded by ADR-017 |
 | ADR-014 | One cloud target first; scaffolds are not claims | Accepted, partial |
 | ADR-015 | Untrusted content handling | Accepted, partial |
 | ADR-016 | Route the live pipeline through the new match classes | Proposed |
+| ADR-017 | OIDC authentication, route roles, one state per tenant | Accepted |
 
 ---
 
@@ -115,7 +116,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 **Context.** Real RBAC/SSO is substantial and out of this iteration's scope, but the approval workflow needs an actor and role for its audit trail and role checks.
 **Decision.** Read `X-Actor-Id` and `X-Actor-Role` from the request. Default is `anonymous`/`viewer`, which cannot review or approve. Document loudly that this is **not authentication**.
 **Consequences.** Anyone who can reach the API can claim any role. Acceptable only on localhost or a trusted network. Terraform therefore defaults `allow_public_access=false`. Replace `_actor()` with a real dependency (B-01).
-**Status.** Accepted (temporary).
+**Status.** Superseded by ADR-017.
 
 ## ADR-014: One cloud target first; scaffolds are not claims
 
@@ -138,6 +139,15 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 
 ---
 
+## ADR-017: OIDC authentication, route roles and one state per tenant
+
+**Context.** Anyone who could reach the API could claim any role (ADR-013), and all callers shared one state.
+**Decision.** Validate OIDC bearer tokens from any provider (PyJWT). Take identity, tenant and role only from the token. Check a role on every route. Give each configured tenant its own `ApplicationState` and database file, so that isolation does not depend on a filter in each query. Fail startup when login is not configured. Keep a demo mode that serves only the local computer.
+**Consequences.** The dashboard needs demo mode or a proxy that adds the token. Memory grows with the number of tenants. Tenants are fixed at startup. Tokens are not revocable before they expire.
+**Status.** Accepted.
+
+---
+
 ## Appendix: quality attributes
 
 | Attribute | Approach | Evidence level |
@@ -148,4 +158,4 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 | Compliance | Gate before storage; never-permitted set | Unit tests |
 | Honesty of reporting | ADR-010 | Unit tests; live eval |
 | Scalability | Single process today; queues/workers planned | None; no load test claim |
-| Security | Demo identity only; see TSD section 9 | Gaps documented |
+| Security | OIDC tokens, route roles, state per tenant; see TSD section 9 | Tests with locally signed tokens; no real provider, no security review |

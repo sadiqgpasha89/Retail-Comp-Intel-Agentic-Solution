@@ -3,9 +3,10 @@
 import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import can_administer
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.llmops.golden_eval import GoldenBenchmarkRunner, BenchmarkRunReport
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
@@ -27,7 +28,7 @@ class LoadRealWorldRequest(BaseModel):
     dataset_name: str = "RealWorld_Retail_Feed"
 
 
-@router.post("/generate-dataset")
+@router.post("/generate-dataset", dependencies=[Depends(can_administer)])
 async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Request):
     """Dynamically synthesizes enterprise retail catalogs with 20,000+ data points across 48 competitors and 10 categories."""
     state = get_app_state(request)
@@ -97,7 +98,6 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
 
     return {
         "status": "SUCCESS",
-        "dataset_name": ds["dataset_name"],
         "total_datapoints": ds["total_datapoints"],
         "internal_skus": len(int_raw),
         "competitor_observations": len(comp_raw),
@@ -109,7 +109,7 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
     }
 
 
-@router.post("/load-realworld")
+@router.post("/load-realworld", dependencies=[Depends(can_administer)])
 async def load_real_world_dataset(req: LoadRealWorldRequest, request: Request):
     """Loads external JSON catalogs (real or synthetic) into the active live state."""
     state = get_app_state(request)
@@ -146,7 +146,7 @@ async def load_real_world_dataset(req: LoadRealWorldRequest, request: Request):
     }
 
 
-@router.post("/run-eval", response_model=BenchmarkRunReport)
+@router.post("/run-eval", response_model=BenchmarkRunReport, dependencies=[Depends(can_administer)])
 async def run_golden_benchmark_evaluation(request: Request):
     """Scores the *live* pipeline against the golden benchmark set.
 
@@ -173,7 +173,7 @@ async def run_golden_benchmark_evaluation(request: Request):
     return runner.evaluate_decisions(live_decisions)
 
 
-@router.post("/run-ingest")
+@router.post("/run-ingest", dependencies=[Depends(can_administer)])
 async def trigger_ingestion_pipeline(request: Request):
     """Triggers raw ingestion (concurrent batch) and vector index synchronization."""
     state = get_app_state(request)
@@ -188,7 +188,7 @@ async def trigger_ingestion_pipeline(request: Request):
     }
 
 
-@router.post("/run-full-lifecycle")
+@router.post("/run-full-lifecycle", dependencies=[Depends(can_administer)])
 async def run_full_pipeline_lifecycle(request: Request):
     """Executes the complete 6-stage end-to-end retail intelligence pipeline in a single coordinated atomic operation."""
     start_time = time.time()

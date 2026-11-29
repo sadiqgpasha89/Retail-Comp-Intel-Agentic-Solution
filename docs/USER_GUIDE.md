@@ -148,9 +148,9 @@ Click the glowing **"Run Full Pipeline"** button in the top navigation header:
 
 Each recommendation card is a governed item with a lifecycle: `PROPOSED → REVIEWED → APPROVED` (or `REJECTED`), then optionally `ACTIONED → MEASURED`. Items expire after 7 days.
 
-- **Approve (policy-checked)** reviews and approves in one click using a demo identity (`pricing_manager`). The server runs the policy checks: known cost of goods, margin floor (default 10% of price), price floor/ceiling, MAP when known, maximum change (default 30%), currency, region and stock. If any check fails, the card shows the violations and nothing changes.
+- **Approve (policy-checked)** reviews and approves in one click as the signed-in user (`demo-user` in demo mode). The server runs the policy checks: known cost of goods, margin floor (default 10% of price), price floor/ceiling, MAP when known, maximum change (default 30%), currency, region and stock. If any check fails, the card shows the violations and nothing changes.
 - A successful approval is **a decision record only**. The dashboard then shows a dry run of what would be applied. No price is changed anywhere, because downstream writes are disabled and no repricer or ERP integration ships.
-- The demo identity is **not authentication**. Do not expose this application to untrusted networks.
+- Approval needs an approver role. Demo mode (`AUTH_MODE=demo`) has no login and serves only the computer that runs the application. Shared deployments use an identity provider (TSD sections 7 and 9).
 - Every step is recorded in a hash-chained audit trail: `GET /api/v1/audit`, verify with `GET /api/v1/audit/verify`.
 - The demo catalogue has no sales volume or elasticity data, so recommendations carry an explicit "missing inputs" note instead of a margin-impact range. Dollar figures shown on cards come from the demo engine and use assumed volumes; treat them as illustrative.
 
@@ -160,12 +160,12 @@ Each recommendation card is a governed item with a lifecycle: `PROPOSED → REVI
 # list recommendations (registers them as governed items; note each workflow_id)
 curl localhost:8000/api/v1/recommendations | jq '.top_actions[0].workflow_id'
 
-# review as an analyst, approve as a manager
-curl -X POST localhost:8000/api/v1/recommendations/$ID/review  -H 'X-Actor-Id: ana' -H 'X-Actor-Role: analyst'         -H 'Content-Type: application/json' -d '{}'
-curl -X POST localhost:8000/api/v1/recommendations/$ID/approve -H 'X-Actor-Id: pat' -H 'X-Actor-Role: pricing_manager' -H 'Content-Type: application/json' -d '{}'
+# review, then approve (the token's role decides; demo mode needs no header)
+curl -X POST localhost:8000/api/v1/recommendations/$ID/review  -H "Authorization: Bearer $ANALYST_TOKEN" -H 'Content-Type: application/json' -d '{}'
+curl -X POST localhost:8000/api/v1/recommendations/$ID/approve -H "Authorization: Bearer $MANAGER_TOKEN" -H 'Content-Type: application/json' -d '{}'
 
 # dry run (the default); dry_run=false is refused while writes are disabled
-curl -X POST localhost:8000/api/v1/recommendations/$ID/execute -H 'X-Actor-Id: pat' -H 'Content-Type: application/json' -d '{"idempotency_key":"run-0001"}'
+curl -X POST localhost:8000/api/v1/recommendations/$ID/execute -H "Authorization: Bearer $MANAGER_TOKEN" -H 'Content-Type: application/json' -d '{"idempotency_key":"run-0001"}'
 ```
 
 ### Importing listings

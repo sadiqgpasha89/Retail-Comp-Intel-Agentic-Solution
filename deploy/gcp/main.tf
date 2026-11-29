@@ -19,9 +19,24 @@ variable "region" {
 }
 
 variable "allow_public_access" {
-  description = "Grant allUsers the Cloud Run invoker role. The app has no real authentication yet (demo identity headers only), so keep false unless this is a throwaway demo."
+  description = "Grant allUsers the Cloud Run invoker role. The app then relies on its own token check. When false, send the Cloud Run IAM token in X-Serverless-Authorization so that Authorization carries the application token."
   type        = bool
   default     = false
+}
+
+variable "oidc_issuer" {
+  description = "Issuer of the identity provider that signs API tokens"
+  type        = string
+}
+
+variable "oidc_audience" {
+  description = "Audience that API tokens must carry"
+  type        = string
+}
+
+variable "oidc_jwks_url" {
+  description = "HTTPS URL of the provider's signing keys (JWKS)"
+  type        = string
 }
 
 variable "app_name" {
@@ -65,9 +80,18 @@ resource "google_cloud_run_v2_service" "default" {
     containers {
       image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.repo.repository_id}/${var.app_name}:latest"
       
-      env {
-        name  = "ENVIRONMENT"
-        value = "production"
+      dynamic "env" {
+        for_each = {
+          APP_ENV       = "production"
+          AUTH_MODE     = "oidc"
+          OIDC_ISSUER   = var.oidc_issuer
+          OIDC_AUDIENCE = var.oidc_audience
+          OIDC_JWKS_URL = var.oidc_jwks_url
+        }
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
       
       resources {

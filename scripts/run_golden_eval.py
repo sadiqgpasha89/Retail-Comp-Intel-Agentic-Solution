@@ -52,25 +52,23 @@ async def _run_live(runner, benchmarks):
     """Run each benchmark SKU through the real analysis path (no oracle decisions)."""
     from types import SimpleNamespace
     from fastapi import HTTPException
-    from retail_intel.api.main import lifespan
+    from retail_intel.api.main import load_tenant_states
     from retail_intel.api.routes.intelligence import analyze_competitor_sku
     from retail_intel.api.schemas import IntelligenceRequest
+    from retail_intel.core.config import settings
 
-    app = SimpleNamespace(state=SimpleNamespace())
+    state = (await load_tenant_states())[settings.tenant_id]
+    request = SimpleNamespace(state=SimpleNamespace(app_state=state))
     decisions = {}
-    async with lifespan(app):
-        request = SimpleNamespace(app=app)
-        for b in benchmarks:
-            try:
-                res = await analyze_competitor_sku(
-                    IntelligenceRequest(competitor_sku=b["competitor_sku"]), request
-                )
-            except HTTPException:
-                continue
-            decisions[b["competitor_sku"]] = {
-                "verdict": res.get("verdict"),
-                "target_sku": res.get("target_internal_sku"),
-            }
+    for b in benchmarks:
+        try:
+            res = await analyze_competitor_sku(IntelligenceRequest(competitor_sku=b["competitor_sku"]), request)
+        except HTTPException:
+            continue
+        decisions[b["competitor_sku"]] = {
+            "verdict": res.get("verdict"),
+            "target_sku": res.get("target_internal_sku"),
+        }
     return runner.evaluate_decisions(decisions)
 
 

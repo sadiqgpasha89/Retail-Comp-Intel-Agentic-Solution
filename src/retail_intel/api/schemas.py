@@ -8,8 +8,8 @@ class HealthResponse(BaseModel):
     status: str
     app_name: str
     execution_mode: str
-    internal_catalog_size: int
-    competitor_catalog_size: int
+    internal_catalog_size: Optional[int] = None
+    competitor_catalog_size: Optional[int] = None
     vector_dimension: int
 
 

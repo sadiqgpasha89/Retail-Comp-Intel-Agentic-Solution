@@ -2,6 +2,11 @@
 # UNVALIDATED scaffold: written but never executed against a real GCP project (see docs/CAPABILITY_MATRIX.md).
 set -e
 
+# Terraform needs the identity provider settings. Fail before anything is created.
+: "${TF_VAR_oidc_issuer:?set TF_VAR_oidc_issuer}"
+: "${TF_VAR_oidc_audience:?set TF_VAR_oidc_audience}"
+: "${TF_VAR_oidc_jwks_url:?set TF_VAR_oidc_jwks_url}"
+
 # Configuration
 PROJECT_ID=$(gcloud config get-value project)
 REGION="us-central1"

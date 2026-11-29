@@ -5,10 +5,11 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import Principal, can_analyze, can_approve, can_read
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.datascience.recommendation_engine import (
     recommendation_engine,
@@ -29,7 +30,6 @@ from retail_intel.domain.recommendations import (
     WritesDisabled,
     estimate_margin_impact,
 )
-from retail_intel.core.config import settings
 
 logger = get_logger("api.routes.recommendations")
 router = APIRouter(prefix="/api/v1/recommendations", tags=["Executive Recommendations"])
@@ -55,12 +55,6 @@ class ExecuteRequest(BaseModel):
 
 class OutcomeRequest(BaseModel):
     measured: Dict[str, Any]
-
-
-# Demo identity. These headers identify the *claimed* actor for the audit trail. They are NOT
-# authentication: real SSO/RBAC is a documented gap (docs/CAPABILITY_MATRIX.md, backlog B-01).
-def _actor(actor_id: Optional[str], role: Optional[str]) -> tuple[str, str]:
-    return (actor_id or "anonymous", (role or "viewer").lower())
 
 
 _ACTION_TO_TYPE = {
@@ -92,7 +86,7 @@ def _register(state, actions: List[MerchandisingAction]) -> None:
         ) if price_action else None
         state.workflow.propose(Recommendation(
             recommendation_id=a.workflow_id,
-            tenant_id=settings.tenant_id,
+            tenant_id=state.tenant_id,
             rec_type=rec_type,
             internal_sku=a.internal_sku,
             competitor_listing_id=a.competitor_sku,
@@ -141,7 +135,7 @@ def _http(exc: WorkflowError) -> HTTPException:
     return HTTPException(status_code=404 if str(exc).startswith("Unknown") else 400, detail=str(exc))
 
 
-@router.get("", response_model=RecommendationsSummary)
+@router.get("", response_model=RecommendationsSummary, dependencies=[Depends(can_read)])
 async def get_merchandising_recommendations(
     request: Request,
     category: Optional[str] = Query(None, description="Filter by retail category"),
@@ -179,7 +173,7 @@ async def get_merchandising_recommendations(
     return summary
 
 
-@router.get("/summary")
+@router.get("/summary", dependencies=[Depends(can_read)])
 async def get_executive_kpis(request: Request):
     """Returns top-level commercial executive KPIs for C-suite briefings."""
     state = get_app_state(request)
@@ -210,7 +204,7 @@ async def get_executive_kpis(request: Request):
     }
 
 
-@router.post("/orchestrate")
+@router.post("/orchestrate", dependencies=[Depends(can_analyze)])
 async def orchestrate_multi_agent_recommendation(
     req: OrchestrateRecommendationRequest,
     request: Request,
@@ -282,14 +276,14 @@ async def orchestrate_multi_agent_recommendation(
     }
 
 
-@router.get("/workflow")
+@router.get("/workflow", dependencies=[Depends(can_read)])
 async def list_workflow(request: Request, status: Optional[RecStatus] = None):
     """Governed recommendations and their lifecycle state (PROPOSED -> ... -> MEASURED)."""
     state = get_app_state(request)
     return [r.model_dump(mode="json") for r in state.workflow.list(status)]
 
 
-@router.get("/workflow/{rec_id}")
+@router.get("/workflow/{rec_id}", dependencies=[Depends(can_read)])
 async def get_workflow_item(rec_id: str, request: Request):
     state = get_app_state(request)
     try:
@@ -300,58 +294,57 @@ async def get_workflow_item(rec_id: str, request: Request):
 
 @router.post("/{rec_id}/review")
 async def review_recommendation(rec_id: str, body: DecisionRequest, request: Request,
-                                x_actor_id: Optional[str] = Header(None), x_actor_role: Optional[str] = Header(None)):
+                                principal: Principal = Depends(can_analyze)):
     state = get_app_state(request)
-    actor, role = _actor(x_actor_id, x_actor_role)
     try:
-        return state.workflow.review(rec_id, actor, role, body.notes).model_dump(mode="json")
+        return state.workflow.review(rec_id, principal.subject, principal.role, body.notes).model_dump(mode="json")
     except WorkflowError as e:
         raise _http(e)
 
 
 @router.post("/{rec_id}/approve")
 async def approve_recommendation(rec_id: str, body: DecisionRequest, request: Request,
-                                 x_actor_id: Optional[str] = Header(None), x_actor_role: Optional[str] = Header(None)):
+                                 principal: Principal = Depends(can_read)):
     """Approval is a *decision record only*: it runs the policy checks (margin floor, MAP, bounds, ...) and
-    never changes a price anywhere. Execution is a separate, dry-run-by-default step."""
+    never changes a price anywhere. Execution is a separate, dry-run-by-default step.
+
+    The route admits every role on purpose: the workflow permits approver roles only and audits each denial."""
     state = get_app_state(request)
-    actor, role = _actor(x_actor_id, x_actor_role)
     try:
         rec = state.workflow.get(rec_id)
-        return state.workflow.approve(rec_id, actor, role, _context_for(state, rec), body.notes).model_dump(mode="json")
+        return state.workflow.approve(rec_id, principal.subject, principal.role, _context_for(state, rec),
+                                      body.notes).model_dump(mode="json")
     except WorkflowError as e:
         raise _http(e)
 
 
 @router.post("/{rec_id}/reject")
 async def reject_recommendation(rec_id: str, body: RejectRequest, request: Request,
-                                x_actor_id: Optional[str] = Header(None), x_actor_role: Optional[str] = Header(None)):
+                                principal: Principal = Depends(can_analyze)):
     state = get_app_state(request)
-    actor, role = _actor(x_actor_id, x_actor_role)
     try:
-        return state.workflow.reject(rec_id, actor, role, body.reason).model_dump(mode="json")
+        return state.workflow.reject(rec_id, principal.subject, principal.role, body.reason).model_dump(mode="json")
     except WorkflowError as e:
         raise _http(e)
 
 
 @router.post("/{rec_id}/execute")
 async def execute_recommendation(rec_id: str, body: ExecuteRequest, request: Request,
-                                 x_actor_id: Optional[str] = Header(None), x_actor_role: Optional[str] = Header(None)):
+                                 principal: Principal = Depends(can_approve)):
     """Dry-run by default and idempotent per key. A real write needs WRITES_ENABLED=true *and* a configured
     write integration; neither ships with this repo, so `dry_run=false` is refused (409)."""
     state = get_app_state(request)
-    actor, _ = _actor(x_actor_id, x_actor_role)
     try:
-        return state.workflow.execute(rec_id, actor, body.idempotency_key, dry_run=body.dry_run)
+        return state.workflow.execute(rec_id, principal.subject, body.idempotency_key, dry_run=body.dry_run)
     except WorkflowError as e:
         raise _http(e)
 
 
 @router.post("/{rec_id}/outcome")
 async def record_outcome(rec_id: str, body: OutcomeRequest, request: Request,
-                         x_actor_id: Optional[str] = Header(None)):
+                         principal: Principal = Depends(can_analyze)):
     state = get_app_state(request)
     try:
-        return state.workflow.record_outcome(rec_id, x_actor_id or "anonymous", body.measured).model_dump(mode="json")
+        return state.workflow.record_outcome(rec_id, principal.subject, body.measured).model_dump(mode="json")
     except WorkflowError as e:
         raise _http(e)

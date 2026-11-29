@@ -9,6 +9,11 @@ services:
     environment:
       - EXECUTION_MODE=open_stack
       - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8000
+      # Demo mode answers only this computer, which excludes requests into a container. Use a provider here.
+      - AUTH_MODE=oidc
+      - OIDC_ISSUER=${OIDC_ISSUER:?set OIDC_ISSUER}
+      - OIDC_AUDIENCE=${OIDC_AUDIENCE:?set OIDC_AUDIENCE}
+      - OIDC_JWKS_URL=${OIDC_JWKS_URL:?set OIDC_JWKS_URL}
     ports:
       - "8000:8000"
     volumes:

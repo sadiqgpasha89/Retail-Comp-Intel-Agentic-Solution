@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from retail_intel.api.auth import Principal
 from retail_intel.api.main import ApplicationState
 from retail_intel.api.routes import governance as gov
 from retail_intel.api.routes import recommendations as recs
@@ -28,7 +29,14 @@ INTERNAL = [
 def request_obj():
     state = ApplicationState()
     state.internal_raw_list = INTERNAL
-    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(app_state=state))), state
+    return SimpleNamespace(state=SimpleNamespace(app_state=state)), state
+
+
+def _as(subject, role):
+    return Principal(subject=subject, tenant_id="demo", role=role)
+
+
+VIEWER, ANALYST, MANAGER = _as("x", "viewer"), _as("ana", "analyst"), _as("pm", "pricing_manager")
 
 
 def _action(sku="INT-1", price=70.0, action_type="AUTO_REPRICE_VOLUME_DEFENSE"):
@@ -59,13 +67,13 @@ async def test_approval_requires_role_and_passes_policy(request_obj):
     rid = a.workflow_id
     body = recs.DecisionRequest(notes="ok")
     with pytest.raises(HTTPException) as e:
-        await recs.review_recommendation(rid, body, req, x_actor_id="x", x_actor_role="viewer")
+        await recs.review_recommendation(rid, body, req, principal=VIEWER)
     assert e.value.status_code == 403
-    await recs.review_recommendation(rid, body, req, x_actor_id="ana", x_actor_role="analyst")
+    await recs.review_recommendation(rid, body, req, principal=ANALYST)
     with pytest.raises(HTTPException) as e:
-        await recs.approve_recommendation(rid, body, req, x_actor_id="ana", x_actor_role="analyst")
+        await recs.approve_recommendation(rid, body, req, principal=ANALYST)
     assert e.value.status_code == 403
-    out = await recs.approve_recommendation(rid, body, req, x_actor_id="pm", x_actor_role="pricing_manager")
+    out = await recs.approve_recommendation(rid, body, req, principal=MANAGER)
     assert out["status"] == "APPROVED"
     assert state.audit_log.verify()
 
@@ -75,9 +83,9 @@ async def test_margin_floor_blocks_approval(request_obj):
     a = _action(price=61.0)          # 1.6% margin on a 60 cost: below the 10% floor
     recs._register(state, [a])
     body = recs.DecisionRequest()
-    await recs.review_recommendation(a.workflow_id, body, req, x_actor_id="ana", x_actor_role="analyst")
+    await recs.review_recommendation(a.workflow_id, body, req, principal=ANALYST)
     with pytest.raises(HTTPException) as e:
-        await recs.approve_recommendation(a.workflow_id, body, req, x_actor_id="pm", x_actor_role="pricing_manager")
+        await recs.approve_recommendation(a.workflow_id, body, req, principal=MANAGER)
     assert e.value.status_code == 422
     assert any(v["code"] == "MARGIN_FLOOR" for v in e.value.detail["violations"])
     assert state.workflow.get(a.workflow_id).status.value == "REVIEWED"
@@ -88,9 +96,9 @@ async def test_unknown_cost_blocks_approval(request_obj):
     a = _action(sku="INT-NOCOGS", price=45.0)
     recs._register(state, [a])
     body = recs.DecisionRequest()
-    await recs.review_recommendation(a.workflow_id, body, req, x_actor_id="ana", x_actor_role="analyst")
+    await recs.review_recommendation(a.workflow_id, body, req, principal=ANALYST)
     with pytest.raises(HTTPException) as e:
-        await recs.approve_recommendation(a.workflow_id, body, req, x_actor_id="pm", x_actor_role="pricing_manager")
+        await recs.approve_recommendation(a.workflow_id, body, req, principal=MANAGER)
     assert any(v["code"] == "COGS_UNKNOWN" for v in e.value.detail["violations"])
 
 
@@ -99,15 +107,15 @@ async def test_execute_is_dry_run_and_real_writes_are_refused(request_obj):
     a = _action(price=80.0)
     recs._register(state, [a])
     body = recs.DecisionRequest()
-    await recs.review_recommendation(a.workflow_id, body, req, x_actor_id="ana", x_actor_role="analyst")
-    await recs.approve_recommendation(a.workflow_id, body, req, x_actor_id="pm", x_actor_role="pricing_manager")
+    await recs.review_recommendation(a.workflow_id, body, req, principal=ANALYST)
+    await recs.approve_recommendation(a.workflow_id, body, req, principal=MANAGER)
     dry = await recs.execute_recommendation(
-        a.workflow_id, recs.ExecuteRequest(idempotency_key="key-12345678"), req, x_actor_id="pm", x_actor_role=None)
+        a.workflow_id, recs.ExecuteRequest(idempotency_key="key-12345678"), req, principal=MANAGER)
     assert dry["dry_run"] is True
     with pytest.raises(HTTPException) as e:
         await recs.execute_recommendation(
             a.workflow_id, recs.ExecuteRequest(idempotency_key="key-87654321", dry_run=False), req,
-            x_actor_id="pm", x_actor_role=None)
+            principal=MANAGER)
     assert e.value.status_code == 409
     assert state.workflow.get(a.workflow_id).status.value == "APPROVED"
 
@@ -115,13 +123,13 @@ async def test_execute_is_dry_run_and_real_writes_are_refused(request_obj):
 async def test_unknown_recommendation_is_404(request_obj):
     req, _ = request_obj
     with pytest.raises(HTTPException) as e:
-        await recs.review_recommendation("nope", recs.DecisionRequest(), req, x_actor_id="a", x_actor_role="analyst")
+        await recs.review_recommendation("nope", recs.DecisionRequest(), req, principal=ANALYST)
     assert e.value.status_code == 404
 
 
 class _Body:
     def __init__(self, req, payload: bytes):
-        self.app, self._p = req.app, payload
+        self.state, self._p = req.state, payload
 
     async def body(self):
         return self._p
@@ -138,15 +146,15 @@ async def test_import_requires_a_permitted_source_and_reports_rejections(request
                            source_type=SourceType.MANUAL_UPLOAD)           # permission NOT established
     state.source_registry.upsert(src)
     with pytest.raises(HTTPException) as e:
-        await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv")
+        await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv", principal=ANALYST)
     assert e.value.status_code == 403
 
     src.policy = SourcePolicy(permitted=True, basis="customer-supplied export, contract 2026-01")
     state.source_registry.upsert(src)
-    out = await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv")
+    out = await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv", principal=ANALYST)
     assert out.rows_total == 2 and len(out.rejected) == 1 and out.observations_stored >= 1
 
-    again = await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv")
+    again = await gov.import_listing_file(_Body(req, CSV), source_id="s1", fmt="csv", principal=ANALYST)
     assert again.observations_stored == 0 and again.observations_duplicate >= 1     # idempotent re-import
 
     hist = await gov.observation_history(req, kind="price", listing_id="C-1", competitor_id=None, region=None,
@@ -162,5 +170,5 @@ async def test_import_requires_a_permitted_source_and_reports_rejections(request
 async def test_unknown_source_is_404(request_obj):
     req, _ = request_obj
     with pytest.raises(HTTPException) as e:
-        await gov.import_listing_file(_Body(req, b"x"), source_id="missing", fmt="csv")
+        await gov.import_listing_file(_Body(req, b"x"), source_id="missing", fmt="csv", principal=ANALYST)
     assert e.value.status_code == 404

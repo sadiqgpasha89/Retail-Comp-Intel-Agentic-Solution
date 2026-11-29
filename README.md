@@ -9,7 +9,7 @@
 
 AURORA resolves which competitor products correspond to a retailer's own products, computes promotion-adjusted comparable prices, detects changes, and turns them into **recommendations that a human reviews and approves**. Rules and arithmetic are deterministic code; ML ranks candidates and spots anomalies; LLM agents are used only for bounded investigation and explanation.
 
-> **Read this first.** This is a reference implementation running on **synthetic demo data** with a **simulated** agent/LLM layer. It does not scrape or contact competitors, it does not change prices anywhere, and it has no real authentication. It is not production-ready. [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md) lists every feature as implemented, partial, simulated or missing, with code and test references.
+> **Read this first.** This is a reference implementation running on **synthetic demo data** with a **simulated** agent/LLM layer. It does not scrape or contact competitors, it does not change prices anywhere, and its token authentication has not been tried against a real identity provider. It is not production-ready. [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md) lists every feature as implemented, partial, simulated or missing, with code and test references.
 
 ![System context](diagrams/rendered/01-system-context.svg)
 
@@ -28,7 +28,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | Availability states (unknown ≠ out of stock), phantom-inventory hypothesis, price signals, assortment gaps | Implemented as tested libraries; not yet exposed in the UI/API |
 | Eight explicit match classes with a hard-conflict guard | Implemented as a tested library; live pipeline still returns legacy verdicts |
 | Live collection from real sources, scheduler, workers | **Missing** |
-| Authentication, RBAC, tenant isolation | **Missing** (demo identity headers only) |
+| OIDC token authentication, role checks on every API route, separate data per tenant | **Implemented and tested** with locally signed tokens; not tried against a real identity provider. The dashboard has no login screen |
 | Alerts, reports, natural-language assistant | **Missing** |
 | GCP / AWS deployment | Terraform scaffolds, **never applied or validated** |
 
@@ -73,25 +73,27 @@ More diagrams (components, data workflow, agent sequence, class and ER models, c
 git clone https://github.com/sadiqgpasha89/Retail-Comp-Intel-Agentic-Solution.git
 cd Retail-Comp-Intel-Agentic-Solution
 make install            # venv + editable install with dev extras
-make run                # http://localhost:8000
+AUTH_MODE=demo make run # http://localhost:8000, no login, this computer only
 ```
 
-Docker: `make docker-build && make docker-up`.
+Without `AUTH_MODE=demo` the server needs `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL`, and refuses to start without them (see [Authentication](docs/TSD.md#9-security-considerations)). Docker (`make docker-build && make docker-up`) needs these three values.
 
 Copy `.env.example` to `.env` to change settings. Leave `GEMINI_API_KEY` blank to use the simulated provider.
 
 ### Try the governed workflow
 
+In demo mode (every request acts as the `demo-user` administrator):
+
 ```bash
 curl -s localhost:8000/api/v1/recommendations | jq '.top_actions[0] | {workflow_id, action_type, recommended_price}'
 ID=<workflow_id from above>
-curl -X POST localhost:8000/api/v1/recommendations/$ID/review  -H 'X-Actor-Id: ana' -H 'X-Actor-Role: analyst'         -H 'Content-Type: application/json' -d '{}'
-curl -X POST localhost:8000/api/v1/recommendations/$ID/approve -H 'X-Actor-Id: pat' -H 'X-Actor-Role: pricing_manager' -H 'Content-Type: application/json' -d '{}'
-curl -X POST localhost:8000/api/v1/recommendations/$ID/execute -H 'X-Actor-Id: pat' -H 'Content-Type: application/json' -d '{"idempotency_key":"run-0001"}'   # dry run
+curl -X POST localhost:8000/api/v1/recommendations/$ID/review  -H 'Content-Type: application/json' -d '{}'
+curl -X POST localhost:8000/api/v1/recommendations/$ID/approve -H 'Content-Type: application/json' -d '{}'
+curl -X POST localhost:8000/api/v1/recommendations/$ID/execute -H 'Content-Type: application/json' -d '{"idempotency_key":"run-0001"}'   # dry run
 curl -s localhost:8000/api/v1/audit/verify
 ```
 
-`X-Actor-Id` / `X-Actor-Role` are a **demo identity for the audit trail, not authentication**. Keep the server on localhost or a trusted network.
+With an identity provider, add `-H "Authorization: Bearer $TOKEN"` to each call. Identity, tenant and role come only from the token.
 
 ### Tests and evaluation
 

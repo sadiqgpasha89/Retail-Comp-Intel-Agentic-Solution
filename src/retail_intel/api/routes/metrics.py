@@ -1,8 +1,9 @@
 """Metrics controller: returns live 5-Plane telemetry."""
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from retail_intel.core.logging import get_logger
+from retail_intel.api.auth import can_read
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.metrics.engine import Comprehensive5PlaneMetrics
 
@@ -10,7 +11,7 @@ logger = get_logger("api.routes.metrics")
 router = APIRouter(prefix="/api/v1/metrics", tags=["metrics"])
 
 
-@router.get("", response_model=Comprehensive5PlaneMetrics, response_model_exclude_none=True)
+@router.get("", response_model=Comprehensive5PlaneMetrics, response_model_exclude_none=True, dependencies=[Depends(can_read)])
 async def get_metrics(request: Request):
     """Returns real-time aggregated metrics across Business, Agentic, RAG, ML, and System planes."""
     state = get_app_state(request)

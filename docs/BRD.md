@@ -114,7 +114,7 @@ Each requirement has an ID used in the FSD for traceability.
 | Unauthorised or disallowed collection | High | Compliance gate, permission register, never-permitted actions | No live adapter yet to enforce against |
 | Prompt injection from competitor content | High | Scan/quarantine on import, LLM output is advisory | Agents do not yet wrap or scan source text; LLM path is simulated and untested live |
 | Fabricated or inflated metrics erode trust | High | Metrics report only measured values; capability matrix; eval is live | Demo impact figures remain illustrative |
-| No real authentication | High | Role header is documented as demo identity; terraform public access defaults off | Must be solved before any shared deployment |
+| Authentication not proven with a real provider | Medium | OIDC token validation and route roles are tested with local keys; terraform public access defaults off | Test with the chosen provider before any shared deployment |
 | Over-reliance on automation | Medium | Recommendations only; approval and policy gates; dry-run | |
 
 ## 8. Success measures (to be baselined with real data)

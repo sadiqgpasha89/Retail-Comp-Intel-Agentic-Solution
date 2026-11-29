@@ -13,6 +13,21 @@ variable "region" {
   default     = "us-east-1"
 }
 
+variable "oidc_issuer" {
+  description = "Issuer of the identity provider that signs API tokens"
+  type        = string
+}
+
+variable "oidc_audience" {
+  description = "Audience that API tokens must carry"
+  type        = string
+}
+
+variable "oidc_jwks_url" {
+  description = "HTTPS URL of the provider's signing keys (JWKS)"
+  type        = string
+}
+
 variable "app_name" {
   description = "Application Name"
   type        = string
@@ -67,7 +82,11 @@ resource "aws_apprunner_service" "default" {
       image_configuration {
         port = "8000"
         runtime_environment_variables = {
-          ENVIRONMENT = "production"
+          APP_ENV       = "production"
+          AUTH_MODE     = "oidc"
+          OIDC_ISSUER   = var.oidc_issuer
+          OIDC_AUDIENCE = var.oidc_audience
+          OIDC_JWKS_URL = var.oidc_jwks_url
         }
       }
       image_identifier      = "${aws_ecr_repository.repo.repository_url}:latest"
