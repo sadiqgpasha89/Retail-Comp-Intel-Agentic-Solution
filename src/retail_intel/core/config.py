@@ -90,6 +90,16 @@ class AppSettings(BaseSettings):
     # The default, the reserved ".example" domain, covers the demo catalog only.
     tool_allowed_domains: str = "example"
     agent_max_iterations: int = 6
+
+    # Collection worker and partner feeds
+    feed_allowed_hosts: str = ""          # comma-separated hosts that feeds may use; empty means no feed
+    feed_allow_local_http: bool = False   # tests only: http to an allowed host, never with APP_ENV=production
+    feed_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    collection_max_attempts: int = Field(default=4, ge=1, le=20)
+    collection_backoff_seconds: float = Field(default=30.0, ge=0, le=3600)
+    collection_lease_seconds: int = Field(default=300, ge=10, le=3600)
+    collection_max_pages: int = Field(default=500, ge=1, le=10000)
+    collection_poll_seconds: float = Field(default=5.0, gt=0, le=3600)
     agent_step_budget: int = 10
 
     # Storage & Persistence
@@ -150,6 +160,10 @@ class AppSettings(BaseSettings):
         if bad:
             raise ValueError(f"Tenant IDs may use a-z, 0-9, '_' and '-' only: {bad}")
         return ids
+
+    @property
+    def feed_hosts(self) -> list[str]:
+        return [h.strip().lower() for h in self.feed_allowed_hosts.split(",") if h.strip()]
 
     @property
     def approved_url_domains(self) -> list[str]:

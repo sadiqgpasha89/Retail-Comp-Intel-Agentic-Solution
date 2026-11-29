@@ -60,11 +60,17 @@ ROUTES = {
     ("put", "/api/v1/sources/{source_id}"): ADMIN,
     ("post", "/api/v1/imports"): ANALYSTS,
     ("get", "/api/v1/observations/history"): ANY,
+    ("post", "/api/v1/sources/{source_id}/runs"): ANALYSTS,
+    ("get", "/api/v1/collection/runs"): ANY,
+    ("get", "/api/v1/collection/runs/{run_id}"): ANY,
+    ("post", "/api/v1/collection/runs/{run_id}/cancel"): ANALYSTS,
+    ("post", "/api/v1/collection/runs/{run_id}/retry"): ANALYSTS,
+    ("post", "/api/v1/catalog/internal/import"): ADMIN,
 }
 
 
 def _call(client, method, path, headers=None):
-    url = path.replace("{task_id}", "x").replace("{rec_id}", "x").replace("{source_id}", "x").replace("{decision_id}", "x")
+    url = path.replace("{task_id}", "x").replace("{rec_id}", "x").replace("{source_id}", "x").replace("{decision_id}", "x").replace("{run_id}", "x")
     body = {"json": {}} if method in ("post", "put") else {}
     return client.request(method.upper(), url, headers=headers, **body)
 

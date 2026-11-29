@@ -20,6 +20,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY src/ ./src/
 COPY data/ ./data/
 COPY configs/ ./configs/
+COPY scripts/ ./scripts/
 
 # Writable runtime directories (SQLite store, evidence payloads)
 RUN mkdir -p /app/runtime && chown -R retailintel:retailintel /app

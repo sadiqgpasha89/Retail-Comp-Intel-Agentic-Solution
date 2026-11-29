@@ -51,6 +51,13 @@ class SourcePolicy(BaseModel):
     allowed_actions: List[str] = Field(default_factory=lambda: ["read_listing"])
 
 
+class FeedConfig(BaseModel):
+    """Where a partner feed is. The secret stays in an environment variable of the worker."""
+    url: str = Field(max_length=2048)
+    token_env: Optional[str] = Field(default=None, max_length=128)
+    page_size: int = Field(default=100, ge=1, le=1000)
+
+
 class CompetitorSource(BaseModel):
     source_id: str
     competitor_id: str
@@ -65,6 +72,7 @@ class CompetitorSource(BaseModel):
     source_type: SourceType
     priority: int = Field(default=3, ge=1, le=5)          # 1 = highest
     schedule_cron: Optional[str] = None
+    feed: Optional[FeedConfig] = None
     freshness_sla_hours: int = 24
     policy: SourcePolicy = Field(default_factory=SourcePolicy)
 
@@ -207,6 +215,8 @@ def _dec(v: Any) -> Optional[Decimal]:
         d = Decimal(re.sub(r"[,$€£\s]", "", str(v)))
     except InvalidOperation:
         raise ValueError(f"not a number: {v!r}")
+    if not d.is_finite():
+        raise ValueError(f"not a finite number: {v!r}")
     if d < 0:
         raise ValueError(f"negative value: {v!r}")
     return d
@@ -222,7 +232,8 @@ def validate_gtin_checksum(gtin: Optional[str]) -> bool:
 
 def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenant_id: str, run_id: str,
                     retrieved_at: Optional[datetime] = None, parser_version: str = "import-1.0",
-                    evidence_uri: Optional[str] = None, gate: Optional[ComplianceGate] = None) -> ImportResult:
+                    evidence_uri: Optional[str] = None, gate: Optional[ComplianceGate] = None,
+                    method: Optional[CollectionMethod] = None, source_url: Optional[str] = None) -> ImportResult:
     """Parse an uploaded CSV/JSON listing file into observations. Malformed rows are rejected with a reason, never
     silently repaired; rows with injection-like text are stored but quarantined; a rejected row never becomes data."""
     (gate or ComplianceGate()).assert_allowed(source, "read_listing")
@@ -236,12 +247,17 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
     else:
         raise ValueError("fmt must be 'csv' or 'json'")
 
-    method = CollectionMethod.DEMO_DATA if source.source_type == SourceType.DEMO else CollectionMethod.MANUAL_UPLOAD
+    if source.source_type == SourceType.DEMO:
+        method = CollectionMethod.DEMO_DATA
+    method = method or CollectionMethod.MANUAL_UPLOAD
     prov = Provenance(tenant_id=tenant_id, source_id=source.source_id, competitor_id=source.competitor_id,
-                      collection_method=method, source_url=None, retrieved_at=retrieved_at, parser_version=parser_version,
+                      collection_method=method, source_url=source_url, retrieved_at=retrieved_at, parser_version=parser_version,
                       payload_hash=payload_hash, evidence_uri=evidence_uri, run_id=run_id)
     res = ImportResult(payload_hash=payload_hash, rows_total=len(rows))
     for i, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            res.rejected.append(RejectedRow(row=i, reason="the row is not an object"))
+            continue
         missing = [c for c in REQUIRED if str(row.get(c, "")).strip() == ""]
         if missing:
             res.rejected.append(RejectedRow(row=i, reason=f"missing required: {', '.join(missing)}"))

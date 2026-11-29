@@ -45,6 +45,7 @@ from retail_intel.api.routes.pipelines import router as pipelines_router
 from retail_intel.api.routes.recommendations import router as recommendations_router
 from retail_intel.api.routes.chaos import router as chaos_router
 from retail_intel.api.routes.governance import router as governance_router
+from retail_intel.api.routes.collection import router as collection_router
 from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
 from retail_intel.domain.match_classes import MatchDecision, MatchEvidence
@@ -125,6 +126,7 @@ class ApplicationState:
         self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
         self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
         self.catalog_version: Optional[str] = None             # version that the caches were built from
+        self.catalog_has_graph = False
         self.workflow = RecommendationWorkflow(
             audit=self.audit_log,
             policy=PolicyEngine(PolicyConfig(
@@ -178,6 +180,7 @@ class ApplicationState:
         self.tools.knowledge_graph.clear()
         if snapshot.build_graph:
             self._add_catalog_to_graph(snapshot)
+        self.catalog_has_graph = snapshot.build_graph
         self.catalog_version = snapshot.version
 
     def _add_catalog_to_graph(self, snapshot: CatalogSnapshot) -> None:
@@ -273,7 +276,7 @@ def create_app() -> FastAPI:
     # 3. API Routers. Authentication applies to each router, so a new route cannot be public by mistake.
     for router in (
         intelligence_router, catalog_router, metrics_router, drift_router, hitl_router,
-        graph_router, pipelines_router, recommendations_router, chaos_router, governance_router,
+        graph_router, pipelines_router, recommendations_router, chaos_router, governance_router, collection_router,
     ):
         _app.include_router(router, dependencies=[Depends(authenticate), Depends(refresh_tenant_catalog)])
 

@@ -36,9 +36,9 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | FR-03 | Never permit: bypass authentication/paywall, solve CAPTCHA, evade rate limits, place order, complete checkout, create account, make payment | 03 | [built] |
 | FR-04 | Import a CSV/JSON listing file for a registered source (`POST /api/v1/imports?source_id=&fmt=`). Required columns are validated; malformed rows are rejected with a reason and never repaired; rows with injection-like text are stored but quarantined; invalid GTIN checksums are flagged | 04, 05, 24 | [built] |
 | FR-05 | The raw upload is retained as content-addressed evidence and referenced from every observation's provenance; re-importing identical content stores nothing new | 04 | [built] |
-| FR-06 | Scheduled and on-demand collection runs with status, retries, backoff, pagination, incremental refresh | 01 | [planned] (B-03) |
-| FR-07 | At least one real adapter for an official API or partner feed | 02 | [planned] (B-04) |
-| FR-08 | Token-bucket rate limiting, bounded retry with backoff, per-source health and freshness SLA | 02, 26 | [built] as a library; not yet driven by a collector |
+| FR-06 | Scheduled and on-demand collection runs with status, retries, backoff, pagination, incremental refresh | 01 | [built]; `POST /sources/{id}/runs`, `GET /collection/runs`, cancel and retry |
+| FR-07 | At least one real adapter for an official API or partner feed | 02 | [partial] generic partner feed, not proven with a real partner |
+| FR-08 | Token-bucket rate limiting, bounded retry with backoff, per-source health and freshness SLA | 02, 26 | [partial] rate limit and retry in the worker; health and freshness are library only |
 
 ### 3.2 Observations and history
 
@@ -204,7 +204,7 @@ The plan's twelve end-to-end scenarios, assessed against what runs today.
 
 | # | Scenario | Status | Notes |
 |---|---|---|---|
-| 1 | Import products, configure a source, collect and retain a timestamped listing with evidence | **partial** | Source registration and upload import with retained evidence work; "collect" from a live source does not exist; the internal master is bundled, not imported |
+| 1 | Import products, configure a source, collect and retain a timestamped listing with evidence | **partial** | Product import, feed collection and evidence work against test feeds; no real partner yet |
 | 2 | Detect a price change with before/after, source, time and comparable unit price | **partial** | `detect_price_changes` and history work on imported data; no API or UI for the comparison |
 | 3 | Match exact GTIN deterministically and explain | **met** | `APX-AURA-99` → `INT-EL-001`, tier 1, reason returned |
 | 4 | Route a similar but different pack/model to review instead of false-matching | **met** on demo-style data | The live pipeline applies the guard; extraction is rule-based |
