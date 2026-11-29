@@ -17,6 +17,7 @@ from retail_intel.collection.catalog_sync import SyncReport, sync_listings
 from retail_intel.collection.cron import parse_cron
 from retail_intel.collection.partner_feed import FeedError, check_feed_config
 from retail_intel.core.logging import get_logger
+from retail_intel.domain.economics import SkuEconomics, SkuEconomicsInput
 from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.sources import (
     ComplianceError,
@@ -140,6 +141,25 @@ async def put_fx_rates(rates: FxRates, request: Request, principal: Principal = 
         raise HTTPException(status_code=422, detail="as_of needs a time zone")
     get_app_state(request).set_fx_rates(rates, principal.subject)
     return rates
+
+
+@router.get("/economics/{sku}", response_model=Optional[SkuEconomics], dependencies=[Depends(can_read)])
+async def get_sku_economics(sku: str, request: Request):
+    """The supplied sales, cost and elasticity inputs of one internal SKU, or null."""
+    state = get_app_state(request)
+    if sku not in state.internal_dict:
+        raise HTTPException(status_code=404, detail=f"Unknown internal SKU '{sku}'")
+    return state.economics(sku)
+
+
+@router.put("/economics/{sku}", response_model=SkuEconomics)
+async def put_sku_economics(sku: str, given: SkuEconomicsInput, request: Request,
+                            principal: Principal = Depends(can_administer)):
+    """Supplies the inputs of one sales period. An estimate needs all of cost, volume and the elasticity range."""
+    state = get_app_state(request)
+    if sku not in state.internal_dict:
+        raise HTTPException(status_code=404, detail=f"Unknown internal SKU '{sku}'")
+    return state.set_economics(sku, given, principal.subject)
 
 
 @router.get("/observations/history", dependencies=[Depends(can_read)])

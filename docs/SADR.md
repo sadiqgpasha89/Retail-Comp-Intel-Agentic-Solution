@@ -95,7 +95,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 ## ADR-010: Report only measured metrics; unmeasured means omitted
 
 **Context.** The repository previously displayed constants (latency, recall, faithfulness, "margin protected") as live telemetry, and reported 100% golden accuracy by scoring scripted answers.
-**Decision.** The metrics engine returns only values derived from recorded analyses or live drift calculations; anything else is omitted (`None`, excluded from JSON). The registry ships no fabricated metrics. Golden evaluation runs each benchmark SKU through the real pipeline and lists misses; an empty benchmark scores 0, not 1. Dollar figures built on assumed volumes are named, labelled illustrative, and the recommendation layer states an explicit gap instead.
+**Decision.** The metrics engine returns only values derived from recorded analyses or live drift calculations; anything else is omitted (`None`, excluded from JSON). The registry ships no fabricated metrics. Golden evaluation runs each benchmark SKU through the real pipeline and lists misses; an empty benchmark scores 0, not 1. No dollar figure is built on assumed cost or volume: without supplied inputs the result states an explicit gap.
 **Consequences.** Numbers on screen may be fewer, and the honest benchmark result is 5/8 by match class, not 100%. The UI shows nothing or `n/a` where nothing was measured. Offline model-quality metrics need an evaluation job (B-10).
 **Status.** Accepted.
 

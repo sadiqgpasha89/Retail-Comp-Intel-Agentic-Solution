@@ -94,15 +94,15 @@ def test_recommendations_endpoints(test_client):
     assert res.status_code == 200
     data = res.json()
     assert "total_active_recommendations" in data
-    assert "gross_margin_protected_usd" in data
+    assert "price_actions_missing_inputs" in data
     assert len(data["top_actions"]) > 0
 
     # Test GET /api/v1/recommendations/summary
     res_summary = test_client.get("/api/v1/recommendations/summary")
     assert res_summary.status_code == 200
     summary_data = res_summary.json()
-    assert "revenue_at_risk_usd" in summary_data
-    assert "gross_margin_protected_usd" in summary_data
+    assert "price_actions_with_estimate" in summary_data
+    assert "price_actions_missing_inputs" in summary_data
 
     # Test POST /api/v1/recommendations/orchestrate
     res_orch = test_client.post(

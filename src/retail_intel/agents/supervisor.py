@@ -59,7 +59,7 @@ class SupervisorAgent:
         competitor_rec: NormalizedProductRecord,
         candidate_internal_rec: NormalizedProductRecord,
         initial_tau: float,
-        internal_cogs: float = 100.0,
+        internal_cogs: Optional[float] = None,
     ) -> ComprehensiveAgentIntelligence:
         """Executes full Plan-Execute-Reflect-Report lifecycle."""
         competitor_rec, candidate_internal_rec = prepare(competitor_rec), prepare(candidate_internal_rec)
@@ -73,7 +73,7 @@ class SupervisorAgent:
             "Deconstruct promotional coupon & cart discounts",
             "Verify fulfillment availability & phantom stock signals",
             "Arbitrate borderline entity equivalence & inspect OEM patents",
-            "Evaluate causal economic intent & gross margin risk",
+            "Evaluate causal economic intent & the margin floor",
         ]
         logs.append(AgentStepLog(
             step_number=step_idx,
@@ -147,11 +147,11 @@ class SupervisorAgent:
             step_number=step_idx,
             phase="EXECUTE",
             agent="StrategyAgent",
-            action="Synthesize causal hypothesis and model margin impact",
+            action="Synthesize causal hypothesis and check the cost and margin floor",
             details={
                 "causal_intent": strat_res.causal_intent,
                 "recommended_action": strat_res.recommended_action,
-                "margin_protected": strat_res.gross_margin_protected_usd,
+                "price_gap_per_unit": strat_res.price_gap_per_unit_usd,
             },
             duration_ms=round((time.time() - t0) * 1000, 2),
         ))
@@ -186,8 +186,7 @@ class SupervisorAgent:
         summary = (
             f"Autonomous arbitration determined {competitor_rec.sku} is '{verdict}' "
             f"against internal SKU {candidate_internal_rec.sku} (Confidence: {matcher_res.confidence * 100:.1f}%). "
-            f"Intent hypothesis (unverified): {strat_res.causal_intent}. Action: {strat_res.recommended_action}. "
-            f"Protected Margin: ${strat_res.gross_margin_protected_usd:.2f}."
+            f"Intent hypothesis (unverified): {strat_res.causal_intent}. Action: {strat_res.recommended_action}."
         )
 
         return ComprehensiveAgentIntelligence(
@@ -212,7 +211,7 @@ class SupervisorAgent:
         competitor_rec: NormalizedProductRecord,
         candidate_internal_rec: NormalizedProductRecord,
         initial_tau: float,
-        internal_cogs: float = 100.0,
+        internal_cogs: Optional[float] = None,
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         True incremental SSE streaming: yields each reasoning step as it completes
@@ -229,7 +228,7 @@ class SupervisorAgent:
             "Deconstruct promotional coupon & cart discounts",
             "Verify fulfillment availability & phantom stock signals",
             "Arbitrate borderline entity equivalence & inspect OEM patents",
-            "Evaluate causal economic intent & gross margin risk",
+            "Evaluate causal economic intent & the margin floor",
         ]
         step = AgentStepLog(
             step_number=step_idx,
@@ -300,7 +299,7 @@ class SupervisorAgent:
             step_number=step_idx,
             phase="EXECUTE",
             agent="StrategyAgent",
-            action="Synthesize causal hypothesis and model margin impact",
+            action="Synthesize causal hypothesis and check the cost and margin floor",
             details={"causal_intent": strat_res.causal_intent, "recommended_action": strat_res.recommended_action},
             duration_ms=round((time.time() - t0) * 1000, 2),
         )

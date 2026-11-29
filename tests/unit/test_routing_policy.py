@@ -94,7 +94,6 @@ async def test_below_reject_threshold_is_never_a_match(agent_verdict, force_agen
     assert result["price_anomaly"] is None
     assert result["agentic_intelligence"] is None
     state.hitl_queue.enqueue_task.assert_not_called()
-    assert state.metrics_engine.record_analysis.call_args.kwargs["gross_margin_protected"] == 0.0
 
 
 @pytest.mark.asyncio
@@ -108,7 +107,6 @@ async def test_review_band_goes_to_a_human(agent_verdict, tau, force_agentic):
     queued = state.hitl_queue.enqueue_task.call_args.kwargs
     assert (queued["internal_sku_candidate"], queued["tau_score"]) == ("INT-1", tau)
     assert queued["escalation_reason"] == result["reasoning"] != "agent summary"
-    assert state.metrics_engine.record_analysis.call_args.kwargs["gross_margin_protected"] == 0.0
 
 
 @pytest.mark.asyncio

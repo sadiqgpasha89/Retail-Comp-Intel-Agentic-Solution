@@ -12,7 +12,6 @@ def test_metrics_engine_computation():
         was_agentic=True,
         was_hitl_escalated=False,
         plan_optimality=0.8,
-        gross_margin_protected=500.0,
         reflection_applied=True,
         tool_success=4,
         tool_errors=0,
@@ -26,7 +25,6 @@ def test_metrics_engine_computation():
     )
 
     # Verify all 5 planes populated correctly
-    assert metrics.business.gross_margin_protected_usd >= 500.0
     assert metrics.business.exact_match_rate == 1.0
     assert metrics.agentic.plan_optimality_ratio_avg > 0.5
     assert metrics.agentic.total_agentic_escalations == 1
@@ -39,7 +37,6 @@ def test_metrics_engine_computation():
 def test_unmeasured_metrics_are_omitted_not_invented():
     metrics = MetricsEngine().compute_metrics()
     assert metrics.business.exact_match_rate is None
-    assert metrics.business.gross_margin_protected_usd is None
     assert metrics.agentic.plan_optimality_ratio_avg is None
     assert metrics.infrastructure.end_to_end_latency_p99_ms is None
     # nothing is reported for offline model-quality metrics the engine cannot measure

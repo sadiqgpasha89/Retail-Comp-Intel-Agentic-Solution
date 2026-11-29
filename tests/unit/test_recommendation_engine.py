@@ -17,7 +17,9 @@ def test_recommendation_engine_generation():
 
     assert summary.total_active_recommendations > 0
     assert summary.competitor_count >= 20
-    assert summary.gross_margin_protected_usd > 0
+    # Synthetic velocity and elasticity have no source or period, so no estimate is made from them.
+    assert summary.price_actions_with_estimate == 0
+    assert all(a.estimate is None for a in summary.top_actions)
     assert summary.average_price_index > 0
     assert len(summary.top_actions) > 0
 

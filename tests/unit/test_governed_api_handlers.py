@@ -13,6 +13,7 @@ from retail_intel.api.auth import Principal
 from retail_intel.api.main import ApplicationState
 from retail_intel.api.routes import governance as gov
 from retail_intel.api.routes import recommendations as recs
+from retail_intel.domain.recommendations import InsufficientInputs
 from retail_intel.domain.sources import CompetitorSource, SourcePolicy, SourceType
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
@@ -47,7 +48,8 @@ def _action(sku="INT-1", price=70.0, action_type="AUTO_REPRICE_VOLUME_DEFENSE"):
         recommendation_id="REC-0001", action_type=action_type, urgency="HIGH", category="Home",
         internal_sku=sku, internal_title="t", competitor_id="c", competitor_name="C", competitor_sku="C-1",
         internal_price=100.0, competitor_price=price, price_gap_pct=-30.0, category_price_index=1.0, cogs=60.0,
-        current_gross_margin_pct=40.0, recommended_price=price, projected_margin_pct=10.0, financial_impact_usd=1.0,
+        current_gross_margin_pct=40.0, recommended_price=price, projected_margin_pct=10.0,
+        estimate_gap=InsufficientInputs(missing=["weekly_units"]),
         executive_directive="d", strategic_rationale="r", action_steps=[], guardrails="g")
 
 

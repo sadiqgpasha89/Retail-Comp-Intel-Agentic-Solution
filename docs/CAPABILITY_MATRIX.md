@@ -85,8 +85,8 @@ Maps every requirement in the implementation plan to what the repository actuall
 |---|---|---|---|
 | Statistical/ML anomaly detection with contributing features | partial | Isolation Forest in `tier2_ml/anomaly_detector.py`; `signals.robust_price_anomaly` (median/MAD) | Trained on synthetic data; contributing features not surfaced |
 | Hypotheses labelled as hypotheses, alternatives, confidence | partial | `signals.hypothesize_price_move`; strategy agent wording and `causal_intent` docstring now say "hypothesis" | Legacy enum names (`PREDATORY_UNDERCUTTING`…) are kept for API compatibility |
-| Financial impact only with sales/cost/elasticity inputs, ranges, assumptions | implemented | `estimate_margin_impact` returns ranges or `InsufficientInputs`; recommendations carry `estimate_gap` | The legacy engine's `financial_impact_usd` and agent margin figures use **assumed unit volumes** (named constants `ASSUMED_UNITS_*`) and are illustrative only |
-| What-if scenarios | partial | Frontend elasticity simulator; `estimate_margin_impact` | Simulator is client-side, uses assumed elasticity |
+| Financial impact only with sales/cost/elasticity inputs, ranges, assumptions | implemented | `PUT /api/v1/economics/{sku}` stores a sourced sales period; `estimate_from_economics` returns a range with provenance or `InsufficientInputs`; `test_financial_inputs.py` | Inputs are entered per SKU; no ERP feed. A cost in the catalog has no period and is used for margin checks only. No measured outcome is computed |
+| What-if scenarios | partial | `estimate_margin_impact` | No scenario screen; the assumed-value simulator was removed |
 | Recommended action vocabulary | implemented | `RecType` (monitor, investigate, hold, review, protect margin, evaluate promotion, source equivalent, escalate) | Legacy engine action names are mapped onto these |
 
 ## 2.7 Agentic assistant
@@ -102,7 +102,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Recommendation lifecycle proposed → reviewed → approved/rejected → actioned → measured, with expiry | implemented | `RecommendationWorkflow`; `/api/v1/recommendations/{id}/review\|approve\|reject\|execute\|outcome`; `test_recommendations.py`, `test_governed_api_handlers.py` | Roles come from the OIDC token (demo mode acts as administrator) |
 | Owner, rationale, assumptions, approval, timestamp, expiry, outcome | implemented | `Recommendation`, `DecisionRecord` | |
 | Immutable, hash-chained audit trail | implemented | `AuditLog`, `GET /api/v1/audit`, `/audit/verify`; SQLite append-only triggers; tests | Tamper-evident, not tamper-proof: someone with database write access to a non-triggered copy could rebuild the chain |
-| Policy gates: margin floor, MAP, bounds, currency, region, stock | implemented | `PolicyEngine`; tests | Needs COGS/MAP in the SKU context; unknown COGS blocks approval by design |
+| Policy gates: margin floor, MAP, bounds, currency, region, stock | implemented | `PolicyEngine`; tests | Needs COGS/MAP in the SKU context; unknown COGS blocks approval by design. Strategy, recommendations and approval share `domain/economics.py` |
 | Dry-run, idempotency keys | implemented | `execute(dry_run=True)`; replay test | |
 | Write integrations (repricer/ERP) | missing (by design) | `WriteIntegration` protocol only | `WRITES_ENABLED` defaults false and no integration ships (ADR-007) |
 | Configurable alerts, routing, dedup, cooldown, acknowledgement | missing | none | (B-07) |
@@ -112,7 +112,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | View in plan | Status | Evidence |
 |---|---|---|
-| Executive overview | partial | "Causal War Room" tab; figures are demo data and some derive from assumed volumes |
+| Executive overview | partial | "Causal War Room" tab; figures are demo data; no money figure appears without supplied inputs |
 | Competitor explorer | partial | Market Intelligence tab; no registry editor |
 | Product comparison | partial | "Inspect" side-by-side |
 | Pricing & promotions | partial | Effective price shown; no history chart wired to `observations/history` |

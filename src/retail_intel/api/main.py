@@ -4,6 +4,7 @@ import asyncio
 import json
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -48,6 +49,7 @@ from retail_intel.api.routes.governance import router as governance_router
 from retail_intel.api.routes.collection import router as collection_router
 from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
+from retail_intel.domain.economics import SkuEconomics, SkuEconomicsInput, unit_cost
 from retail_intel.domain.listing_price import PriceQuote, QuoteRequest, quote_listing
 from retail_intel.domain.listing_signals import ListingSignals, listing_signals
 from retail_intel.domain.match_classes import MatchDecision, MatchEvidence
@@ -127,6 +129,7 @@ class ApplicationState:
             self.observations.documents("hitl_task", HITLTask), self.observations.transaction)
         self.match_decisions = self.observations.documents("match_decision", MatchDecision)
         self._fx = self.observations.documents("fx_rates", FxRates)
+        self._economics = self.observations.documents("sku_economics", SkuEconomics)
         self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
         self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
         self.catalog_version: Optional[str] = None             # version that the caches were built from
@@ -166,6 +169,24 @@ class ApplicationState:
     def comparable_prices(self) -> List[float]:
         quotes = (self.quote(item) for item in self.competitor_raw_list)
         return [float(q.effective_price) for q in quotes if q.effective_price is not None]
+
+    def economics(self, sku: str) -> Optional[SkuEconomics]:
+        return self._economics.get(sku)
+
+    def set_economics(self, sku: str, given: SkuEconomicsInput, actor: str) -> SkuEconomics:
+        with self.observations.transaction():
+            uri, _ = self.observations.put_evidence({"internal_sku": sku, **given.model_dump(mode="json")})
+            record = SkuEconomics(**given.model_dump(), internal_sku=sku, recorded_by=actor,
+                                  recorded_at=datetime.now(timezone.utc), evidence_ref=uri)
+            self._economics[sku] = record
+            self.audit_log.record(actor, "sku_economics_set", "sku_economics", sku, {
+                "source": record.source, "period_end": record.period_end.isoformat(), "evidence": uri})
+        return record
+
+    def unit_cost(self, raw: Dict[str, Any]) -> Optional[float]:
+        """The unit cost of an internal product, or None. The approval policy uses the same rule."""
+        cost = unit_cost(raw, self.economics(raw.get("sku", "")), settings.economics_max_age_days).unit_cost
+        return None if cost is None else float(cost)
 
     def record_match_decision(self, decision: MatchDecision, listings: Dict[str, Dict[str, Any]]) -> None:
         """Stores a decision with the source records that it used, and audits it, in one transaction."""

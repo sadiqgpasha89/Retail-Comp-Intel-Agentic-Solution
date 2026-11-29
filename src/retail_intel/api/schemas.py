@@ -39,7 +39,6 @@ class IntelligenceResponse(BaseModel):
     normalized_unit_price: float
     reasoning_summary: str
     recommended_action: str
-    gross_margin_protected_usd: float
     total_steps_executed: int
     plan_optimality_ratio: float
 

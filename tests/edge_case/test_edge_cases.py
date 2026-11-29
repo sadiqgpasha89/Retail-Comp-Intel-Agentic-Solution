@@ -71,7 +71,8 @@ async def test_edge_case_phantom_stock(sample_competitor_items, sample_internal_
 
     assert intel.verdict == "UNFULFILLED_PHANTOM"
     assert intel.strategy.recommended_action == "ISOLATE_PHANTOM"
-    assert intel.strategy.gross_margin_protected_usd > 0.0
+    assert intel.strategy.price_gap_per_unit_usd > 0.0
+    assert intel.strategy.unit_cost_usd is None  # none was passed, so none is assumed
 
 
 @pytest.mark.edge_case

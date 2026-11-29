@@ -36,14 +36,10 @@ The platform provides a dual-mode interface designed for distinct personas:
 
 ### 3.1 📊 Executive Causal War Room
 - **Hero ROI Metrics**:
-  - **Gross Margin Protected**: Total financial value preserved by intercepting unfulfillable phantom inventory and honeypot traps before algorithmic price erosion.
-  - **Projected Revenue Uplift**: Incremental revenue unlocked through targeted volume repricing and OEM store-brand arbitrage.
+  - **Price Actions With Estimate**: number of price changes with a modelled weekly margin range from supplied inputs. It is not a measured result.
+  - **Price Actions Awaiting Inputs**: number of price changes for which sales, cost or elasticity inputs are missing or outdated.
   - **Market Assortment Coverage**: Proportion of competitor catalog footprint harmonized to our canonical GPC taxonomy.
   - **Portfolio Price Index (PI)**: Aggregate ratio of competitor price to internal price (Benchmark: 98.0 – 102.0).
-- **Interactive Cross-Price Elasticity Simulator**:
-  1. Use the **Competitor Price Cut Slider** (-0% to -40%) to simulate rival price drops.
-  2. Toggle between **Strategy A (Aggressive Price Match)** and **Strategy B (Hold Margin & Protect Brand)**.
-  3. Observe real-time weekly revenue impact vs gross margin preservation.
 - **Active Market Catalog Feed**:
   - Real-time table streaming scraped items across 48 competitors.
   - Filter by category (*Consumer Electronics, Home & Living, Apparel, Grocery, etc.*).
@@ -55,20 +51,20 @@ The platform provides a dual-mode interface designed for distinct personas:
 Actionable commercial directives formulated using retail merchandising business logic:
 
 1. **Auto-Reprice Volume Defense**:
-   - *Trigger*: Competitor undercuts price on high-velocity, elastic SKU where margin headroom remains above cost floor.
-   - *Action*: Commit dynamic price adjustment to defend monthly category market share.
+   - *Trigger*: A purchasable competitor offer undercuts our price and stays at or above the margin floor of a known unit cost.
+   - *Action*: Review a price change. A money range appears only when sales, cost and elasticity inputs are supplied.
 2. **Hold Margin & Phantom Defense**:
    - *Trigger*: Competitor advertises an aggressive price on a backordered (>30d) or unfulfillable phantom lure.
-   - *Action*: Lock SKU against automated algorithmic matching, preserving gross margin.
+   - *Action*: Do not price-match the offer; recheck its availability.
 3. **Enforce MAP Policy Violation**:
-   - *Trigger*: Competitor advertised price drops below contractual Minimum Advertised Price (MAP).
+   - *Trigger*: Competitor advertised price drops below a supplied Minimum Advertised Price (MAP). Without a MAP there is no flag.
    - *Action*: Flag for **human compliance review** with the supporting observations. The system never contacts the merchant or sends notices.
 4. **OEM Store-Brand Arbitrage**:
-   - *Trigger*: Knowledge Graph detects competitor private label sharing the identical OEM factory and patent.
-   - *Action*: Highlight physical equivalency on product pages to capture switchers at +48% gross margins.
+   - *Trigger*: A competitor lists a private-label product that may be equivalent.
+   - *Action*: Verify the equivalence before any comparison claim.
 5. **Basket Builder Cross-Sell**:
-   - *Trigger*: Core product price parity with high-margin attached accessory opportunity.
-   - *Action*: Bundle accessory at 65% gross margin to expand Average Order Value (AOV).
+   - *Trigger*: A product above 100 USD with no price action.
+   - *Action*: Evaluate a bundle after defining its cost inputs. No effect is estimated.
 
 ---
 
@@ -152,7 +148,13 @@ Each recommendation card is a governed item with a lifecycle: `PROPOSED → REVI
 - A successful approval is **a decision record only**. The dashboard then shows a dry run of what would be applied. No price is changed anywhere, because downstream writes are disabled and no repricer or ERP integration ships.
 - Approval needs an approver role. Demo mode (`AUTH_MODE=demo`) has no login and serves only the computer that runs the application. Shared deployments use an identity provider (TSD sections 7 and 9).
 - Every step is recorded in a hash-chained audit trail: `GET /api/v1/audit`, verify with `GET /api/v1/audit/verify`.
-- The demo catalogue has no sales volume or elasticity data, so recommendations carry an explicit "missing inputs" note instead of a margin-impact range. Dollar figures shown on cards come from the demo engine and use assumed volumes; treat them as illustrative.
+- The demo catalogue has no sourced sales periods or elasticity, so price recommendations list the missing inputs instead of a margin range. An administrator supplies them per SKU:
+
+```bash
+curl -X PUT http://localhost:8000/api/v1/economics/INT-EL-001 -H 'Content-Type: application/json' -d '{
+  "period_start":"2026-10-01","period_end":"2026-10-31","source":"ERP sales export",
+  "unit_cost":"160","weekly_units":"40","elasticity_low":"-1.0","elasticity_expected":"-1.5","elasticity_high":"-2.0"}'
+```
 
 ### Using the API directly
 

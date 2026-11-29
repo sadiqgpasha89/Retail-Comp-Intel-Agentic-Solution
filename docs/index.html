@@ -129,7 +129,7 @@
           <li>Simulates a real shopper to find the true checkout price, including hidden discounts.</li>
           <li>Quarantines honeypots and verifies stock before any price is trusted.</li>
           <li>Links private-label products to shared OEM factories and patents through a knowledge graph.</li>
-          <li>Recommends a commercial action with revenue and gross-margin impact, and escalates doubtful cases to a human.</li>
+          <li>Recommends a commercial action, models margin impact only from supplied inputs, and escalates doubtful cases to a human.</li>
         </ul>
       </div>
     </div>
@@ -157,7 +157,7 @@
       <div class="card"><h3>Supervisor</h3><p>Decomposes the task, schedules sub-agents, and decides when the evidence has converged.</p></div>
       <div class="card"><h3>Matcher</h3><p>Arbitrates ambiguous matches, links private labels to OEM factories via the knowledge graph, and inspects packaging with OCR.</p></div>
       <div class="card"><h3>Promo</h3><p>Plays the shopper: clips coupons, builds a basket, and detects hidden discounts and MAP evasion.</p></div>
-      <div class="card"><h3>Strategy</h3><p>Forms a causal hypothesis (predatory undercut, liquidation, or phantom lure) and models revenue and margin impact.</p></div>
+      <div class="card"><h3>Strategy</h3><p>Forms a causal hypothesis (predatory undercut, liquidation, or phantom lure) and checks the price against the cost and margin floor.</p></div>
       <div class="card"><h3>Reflection Guard</h3><p>Enforces a 4-tier hierarchy of truth so marketing text can never override physical evidence.</p></div>
       <div class="card">
         <h3>Hierarchy of truth</h3>
@@ -173,9 +173,8 @@
       <div class="card"><h3>Auto-reprice volume defense</h3><p>Match a rival undercut on elastic, high-velocity SKUs while margin headroom remains.</p></div>
       <div class="card"><h3>Hold margin &amp; phantom defense</h3><p>Lock a SKU against price-matching when the rival offer is a backordered or unfulfillable lure.</p></div>
       <div class="card"><h3>Enforce MAP policy</h3><p>Send timestamped page and screenshot evidence to brand compliance.</p></div>
-      <div class="card"><h3>OEM store-brand arbitrage</h3><p>Highlight physical equivalence to a shared-factory private label and capture switchers at higher margin.</p></div>
-      <div class="card"><h3>Basket builder cross-sell</h3><p>Bundle a high-margin accessory when core price is at parity to raise average order value.</p></div>
-      <div class="card"><h3>Cross-price elasticity simulator</h3><p>Slide a competitor price cut and compare "price match" against "hold margin" in the app.</p></div>
+      <div class="card"><h3>OEM store-brand arbitrage</h3><p>Highlight physical equivalence to a shared-factory private label and after the equivalence is verified.</p></div>
+      <div class="card"><h3>Basket builder cross-sell</h3><p>Evaluate an accessory bundle once its cost inputs are known.</p></div>
     </div>
   </section>
 
@@ -193,7 +192,7 @@
     <h2>Measured across five planes</h2>
     <p class="sub">Plus a drift radar using PSI, Wasserstein distance, and the Page-Hinkley test.</p>
     <div class="grid g3">
-      <div class="card"><h3>Business impact</h3><p>Time-to-discovery, assortment coverage, gross margin protected, opportunity capture velocity.</p></div>
+      <div class="card"><h3>Business impact</h3><p>Time-to-discovery, assortment coverage, match rates and repricing reviews.</p></div>
       <div class="card"><h3>Agentic reasoning</h3><p>Plan optimality, tool selection accuracy, self-correction convergence, escalation rate.</p></div>
       <div class="card"><h3>LLM &amp; RAG quality</h3><p>Faithfulness, context precision and recall, hallucination rate.</p></div>
       <div class="card"><h3>Classical ML</h3><p>Recall@5, PR-AUC, F1, embedding alignment, drift scores.</p></div>
@@ -237,7 +236,7 @@ make install
 make run        # open http://localhost:8000</code></pre>
     <h3 style="margin-top:28px">Take the tour once it is running</h3>
     <ol class="steps">
-      <li><strong>Causal War Room.</strong> See gross margin protected and try the elasticity simulator.</li>
+      <li><strong>Causal War Room.</strong> Review price actions and which of them still need sales and cost inputs.</li>
       <li><strong>Market Intelligence.</strong> Click "Inspect" on any SKU for a side-by-side comparison.</li>
       <li><strong>Multi-Agent Mesh.</strong> Pick a challenge SKU and click "Stream Thoughts" to watch the agents reason live.</li>
       <li><strong>Chaos Sandbox.</strong> Inject a honeypot price collapse or currency shock and watch the system respond.</li>

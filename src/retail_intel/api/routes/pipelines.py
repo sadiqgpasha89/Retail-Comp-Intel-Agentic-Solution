@@ -42,7 +42,8 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
     state.metrics_engine.reset()
     indexed_count = state.publish_catalog(int_raw, comp_raw, build_graph=True)
 
-    rec_summary = recommendation_engine.generate_recommendations(int_raw, comp_raw, fx=state.fx_rates())
+    rec_summary = recommendation_engine.generate_recommendations(
+        int_raw, comp_raw, fx=state.fx_rates(), economics=state.economics)
 
     return {
         "status": "SUCCESS",
@@ -53,7 +54,6 @@ async def generate_synthetic_dataset(req: GenerateDatasetRequest, request: Reque
         "categories_count": ds["categories_count"],
         "indexed_vectors": indexed_count,
         "recommendations_synthesized": rec_summary.total_active_recommendations,
-        "protected_margin_usd": rec_summary.gross_margin_protected_usd,
     }
 
 
@@ -147,6 +147,7 @@ async def run_full_pipeline_lifecycle(request: Request):
         competitor_catalog=ds["competitor_catalog"],
         observations=ds["observations"],
         fx=state.fx_rates(),
+        economics=state.economics,
     )
 
     elapsed_ms = round((time.time() - start_time) * 1000, 2)
@@ -159,8 +160,8 @@ async def run_full_pipeline_lifecycle(request: Request):
         "categories_covered": ds["categories_count"],
         "vector_features_indexed": indexed_count,
         "active_recommendations_count": rec_summary.total_active_recommendations,
-        "gross_margin_protected_usd": rec_summary.gross_margin_protected_usd,
-        "projected_revenue_uplift_usd": rec_summary.projected_revenue_uplift_usd,
+        "price_actions_with_estimate": rec_summary.price_actions_with_estimate,
+        "price_actions_missing_inputs": rec_summary.price_actions_missing_inputs,
         "portfolio_price_index": rec_summary.average_price_index,
         "stages_completed": [
             "Stage 1: Perimeter Discovery (48 Retailer Domains Mapped)",

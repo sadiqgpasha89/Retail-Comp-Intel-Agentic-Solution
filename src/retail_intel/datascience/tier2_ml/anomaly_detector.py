@@ -33,7 +33,7 @@ class PricingAnomalyDetector:
     def evaluate_price_change(
         self,
         internal_price: float,
-        internal_cogs: float,
+        internal_cogs: Optional[float],
         competitor_price: float,
         historical_competitor_price: Optional[float] = None,
     ) -> PriceAnomalyReport:
@@ -41,13 +41,13 @@ class PricingAnomalyDetector:
         ref_price = historical_competitor_price or internal_price
         diff_pct = (competitor_price - ref_price) / max(0.01, ref_price)
 
-        price_to_cogs = competitor_price / max(0.01, internal_cogs)
-        feature_vec = np.array([[diff_pct, price_to_cogs]])
+        # The outlier model and the below-cost rule need the unit cost. Without it only the price move is judged.
+        is_outlier = False
+        if internal_cogs is not None:
+            price_to_cogs = competitor_price / max(0.01, internal_cogs)
+            is_outlier = self.model.decision_function(np.array([[diff_pct, price_to_cogs]]))[0] < 0
 
-        iso_score = self.model.decision_function(feature_vec)[0]
-        is_outlier = iso_score < 0
-
-        if competitor_price < internal_cogs * 0.70:
+        if internal_cogs is not None and competitor_price < internal_cogs * 0.70:
             return PriceAnomalyReport(
                 is_anomaly=True,
                 anomaly_type="PREDATORY_PRICING",
@@ -76,5 +76,6 @@ class PricingAnomalyDetector:
             is_anomaly=False,
             severity_score=0.0,
             price_change_pct=round(diff_pct * 100, 2),
-            description="Price change is within normal market oscillation tolerances.",
+            description="Price change is within normal market oscillation tolerances." if internal_cogs is not None
+            else "No sharp price move. Unit cost is unknown, so cost-based checks were not run.",
         )

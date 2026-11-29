@@ -250,20 +250,20 @@
         <div class="kpi-grid">
           <div class="kpi-card glow-cyan">
             <div class="kpi-header">
-              <span class="kpi-title">Gross Margin Protected</span>
-              <span class="kpi-badge badge-success">+28.4% Preserved</span>
+              <span class="kpi-title">Price Actions With Estimate</span>
+              <span class="kpi-badge badge-info">Modelled</span>
             </div>
-            <div class="kpi-value" id="kpi-margin-protected">$184,250.00</div>
-            <div class="kpi-subtext">Prevented automated margin erosion from phantom inventory & unfulfillable lures</div>
+            <div class="kpi-value" id="kpi-estimated">–</div>
+            <div class="kpi-subtext">Price changes with a modelled margin range from supplied inputs; not measured results</div>
           </div>
 
           <div class="kpi-card glow-green">
             <div class="kpi-header">
-              <span class="kpi-title">Projected Revenue Uplift</span>
-              <span class="kpi-badge badge-success">+14.2% Expansion</span>
+              <span class="kpi-title">Price Actions Awaiting Inputs</span>
+              <span class="kpi-badge badge-warning">No Estimate</span>
             </div>
-            <div class="kpi-value" id="kpi-rev-uplift">$342,800.00</div>
-            <div class="kpi-subtext">Identified through targeted volume repricing & OEM store-brand arbitrage</div>
+            <div class="kpi-value" id="kpi-missing-inputs">–</div>
+            <div class="kpi-subtext">Sales, cost or elasticity inputs are missing or outdated</div>
           </div>
 
           <div class="kpi-card glow-purple">
@@ -345,51 +345,6 @@
             <!-- Dynamically populated -->
           </div>
         </div>
-
-        <!-- Interactive Pricing Elasticity & Revenue Simulator -->
-        <div class="card panel-card mt-24">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <h2 class="panel-title">Cross-Price Elasticity & Counter-Action Simulator</h2>
-              <p class="panel-subtitle">Simulate margin vs volume trade-offs when reacting to competitor price cuts</p>
-            </div>
-          </div>
-          <div class="elasticity-simulator-grid">
-            <div class="sim-controls">
-              <label class="form-label">Competitor Price Cut Simulation (%):</label>
-              <div class="range-group">
-                <input type="range" min="0" max="40" value="15" class="form-range" id="sim-cut-slider" oninput="updateElasticitySimulation()">
-                <span class="range-val" id="sim-cut-val">-15%</span>
-              </div>
-
-              <div class="sim-radio-group mt-12">
-                <label class="radio-label">
-                  <input type="radio" name="sim-strategy" value="MATCH" checked onchange="updateElasticitySimulation()">
-                  <span>Strategy A: Aggressive Price Match</span>
-                </label>
-                <label class="radio-label">
-                  <input type="radio" name="sim-strategy" value="HOLD" onchange="updateElasticitySimulation()">
-                  <span>Strategy B: Hold Price & Defend Margin (Autonomous Agent Recommendation)</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="sim-results">
-              <div class="sim-res-box">
-                <span class="sim-res-title">Projected Revenue Impact</span>
-                <span class="sim-res-val text-amber" id="sim-rev-impact">+$34,200 / week</span>
-              </div>
-              <div class="sim-res-box">
-                <span class="sim-res-title">Gross Margin Delta</span>
-                <span class="sim-res-val text-green" id="sim-margin-impact">+$18,500 protected</span>
-              </div>
-              <div class="sim-res-box">
-                <span class="sim-res-title">Cross-Elasticity Coefficient</span>
-                <span class="sim-res-val text-cyan">-1.42 (High Elasticity)</span>
-              </div>
-            </div>
-          </div>
-        </div>
       </section>
 
       <!-- ============================================================= -->
@@ -409,29 +364,20 @@
 
           <div class="kpi-card glow-cyan">
             <div class="kpi-header">
-              <span class="kpi-title">Revenue at Risk</span>
-              <span class="kpi-badge badge-warning">High Urgency</span>
+              <span class="kpi-title">Price Actions With Estimate</span>
+              <span class="kpi-badge badge-info">Modelled</span>
             </div>
-            <div class="kpi-value" id="rec-rev-risk">$218,400.00</div>
-            <div class="kpi-subtext">Volume at risk if competitor undercutting is left unanswered</div>
+            <div class="kpi-value" id="rec-estimated">–</div>
+            <div class="kpi-subtext">Modelled from supplied inputs; not measured results</div>
           </div>
 
           <div class="kpi-card glow-green">
             <div class="kpi-header">
-              <span class="kpi-title">Margin Protected by Guardrails</span>
-              <span class="kpi-badge badge-success">Active Defense</span>
+              <span class="kpi-title">Price Actions Awaiting Inputs</span>
+              <span class="kpi-badge badge-warning">No Estimate</span>
             </div>
-            <div class="kpi-value" id="rec-margin-protected">$184,250.00</div>
-            <div class="kpi-subtext">Preserved by halting reactive matching on phantom stock</div>
-          </div>
-
-          <div class="kpi-card glow-purple">
-            <div class="kpi-header">
-              <span class="kpi-title">OEM Arbitrage Uplift</span>
-              <span class="kpi-badge badge-info">Store-Brand</span>
-            </div>
-            <div class="kpi-value" id="rec-oem-uplift">$124,400.00</div>
-            <div class="kpi-subtext">Opportunity by positioning identical factory private-label items</div>
+            <div class="kpi-value" id="rec-missing-inputs">–</div>
+            <div class="kpi-subtext">Sales, cost or elasticity inputs are missing or outdated</div>
           </div>
         </div>
 
@@ -845,7 +791,6 @@
           <div class="card metric-plane-card">
             <div class="plane-header"><span class="plane-num">1</span><h3 class="plane-title">Business Impact Plane</h3></div>
             <div class="plane-metrics-list">
-              <div class="m-row"><span class="m-label">Gross Margin Protected:</span><span class="m-val text-cyan" id="m-margin">$184,250.00</span></div>
               <div class="m-row"><span class="m-label">Assortment Coverage:</span><span class="m-val text-green" id="m-coverage">94.8%</span></div>
               <div class="m-row"><span class="m-label">Time-to-Discovery (TTD):</span><span class="m-val text-amber" id="m-ttd">14.2s</span></div>
               <div class="m-row"><span class="m-label">Opportunity Capture Velocity:</span><span class="m-val" id="m-opp-vel">1.8 hrs</span></div>
@@ -888,7 +833,6 @@
               <div class="m-row"><span class="m-label">End-to-End P99 Latency:</span><span class="m-val text-cyan" id="m-p99">124.0 ms</span></div>
               <div class="m-row"><span class="m-label">P99 Retrieval Latency:</span><span class="m-val text-green" id="m-p99-ret">11.2 ms</span></div>
               <div class="m-row"><span class="m-label">Pipeline Throughput:</span><span class="m-val" id="m-throughput">185 SKUs/s</span></div>
-              <div class="m-row"><span class="m-label">Cost Per Monitored SKU:</span><span class="m-val text-amber" id="m-cost">$0.0024</span></div>
             </div>
           </div>
         </div>

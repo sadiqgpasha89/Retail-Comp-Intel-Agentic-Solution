@@ -155,7 +155,7 @@ def _anomaly(state, comp_rec: NormalizedProductRecord,
     raw = internal_rec.raw_payload_ref or {}
     return state.anomaly_detector.evaluate_price_change(
         internal_price=internal_rec.effective_price,
-        internal_cogs=float(raw.get("cost_of_goods", internal_rec.effective_price * 0.55)),
+        internal_cogs=state.unit_cost(raw),
         competitor_price=float(compared),
     ).model_dump()
 
@@ -267,7 +267,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
 
     # Anomaly detection using REAL internal product data — fixed hardcoded values bug
     internal_raw = best_internal.raw_payload_ref or {}
-    internal_cogs = float(internal_raw.get("cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
+    internal_cogs = state.unit_cost(internal_raw)
     anomaly_rep = _anomaly(state, comp_rec, best_internal)
 
     # Tier 2 auto-commit (tau >= 0.92)
@@ -349,14 +349,11 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
         llm=intelligence.resolution.llm, signals=signals,
     )
-    accepted = not no_match and response["match_class"] != MatchClass.NEEDS_REVIEW.value
-
     state.metrics_engine.record_analysis(
         verdict=response["verdict"],
         was_agentic=True,
         was_hitl_escalated=queued,
         plan_optimality=intelligence.plan_optimality_ratio,
-        gross_margin_protected=intelligence.strategy.gross_margin_protected_usd if accepted else 0.0,
         reflection_applied=intelligence.resolution.reflection_applied,
         llm_status=intelligence.resolution.llm.status,
         tool_success=len(intelligence.resolution.tools_executed),
@@ -398,8 +395,7 @@ async def stream_reasoning(
         # Fallback to normalized internal item
         best_internal = state.normalizer.normalize_internal_product(state.internal_raw_list[0])
 
-    cogs_val = float((best_internal.raw_payload_ref or {}).get(
-        "cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
+    cogs_val = state.unit_cost(best_internal.raw_payload_ref or {})
 
     async def event_generator():
         """True incremental SSE: yields each step as it completes (not buffered)."""
