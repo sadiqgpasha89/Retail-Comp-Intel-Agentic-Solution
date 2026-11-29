@@ -85,10 +85,12 @@ def make_observation_id(kind: str, provenance: Provenance, listing_id: str, regi
 def price_values(list_price: Decimal | str, sale_price: Decimal | str | None = None, reference_price: Decimal | str | None = None,
                  shipping_fee: Decimal | str | None = None, unit_price: Decimal | str | None = None,
                  unit_measure: str | None = None, pack_size: int | None = None,
-                 tax_treatment: str = "UNKNOWN") -> Dict[str, Any]:
+                 tax_treatment: str = "UNKNOWN", tax_rate: Decimal | str | None = None,
+                 free_shipping_threshold: Decimal | str | None = None) -> Dict[str, Any]:
     d = {"list_price": list_price, "sale_price": sale_price, "reference_price": reference_price,
          "shipping_fee": shipping_fee, "unit_price": unit_price, "unit_measure": unit_measure,
-         "pack_size": pack_size, "tax_treatment": tax_treatment}
+         "pack_size": pack_size, "tax_treatment": tax_treatment, "tax_rate": tax_rate,
+         "free_shipping_threshold": free_shipping_threshold}
     return {k: str(v) if isinstance(v, Decimal) else v for k, v in d.items() if v is not None}
 
 

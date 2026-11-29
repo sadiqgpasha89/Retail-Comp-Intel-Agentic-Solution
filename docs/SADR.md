@@ -48,7 +48,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 
 **Context.** The plan says to reuse working components, not replace them for novelty.
 **Decision.** Keep the FastAPI app, routes, agents, ML modules and UI. Add `retail_intel.domain`, a dependency-light layer implementing the plan's data model, pricing, availability, signals, sources, safety, audit and recommendation lifecycle. Wire it into the API where it replaces something fake (recommendation approval, audit, import, history) and leave the rest as libraries.
-**Consequences.** Low regression risk, and the domain layer is testable without FastAPI or models. The cost is two coexisting vocabularies (legacy verdicts vs `MatchClass`; legacy effective price vs `compute_effective_price`) until ADR-016/B-16 close the gap.
+**Consequences.** Low regression risk, and the domain layer is testable without FastAPI or models. The cost is two coexisting vocabularies (legacy verdicts vs `MatchClass`). Prices now have one path, `domain/listing_price.py`.
 **Status.** Accepted.
 
 ## ADR-004: SQLite as the system of record for the governed layer, behind small protocols
@@ -108,7 +108,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 ## ADR-012: Availability: unknown is not out-of-stock; phantom inventory is a hypothesis
 
 **Decision.** `UNKNOWN` is a first-class state. Phantom-inventory claims require repeated corroborating samples and are emitted as a hypothesis with caveats. No code infers competitor stock quantities.
-**Consequences.** Fewer confident "phantom" calls. The legacy Tier-3 path still derives `UNFULFILLED_PHANTOM` from a single listing; replacing it is part of B-16.
+**Consequences.** Fewer confident "phantom" calls. The legacy Tier-3 path still derives `UNFULFILLED_PHANTOM` from a single listing; it now needs a known out-of-stock, back-order or long-delivery state, never an unknown one.
 **Status.** Accepted.
 
 ## ADR-013: Demo identity headers instead of real authentication, until B-01

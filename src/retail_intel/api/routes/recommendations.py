@@ -17,6 +17,7 @@ from retail_intel.datascience.recommendation_engine import (
     MerchandisingAction,
 )
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
+from retail_intel.domain.listing_price import listing_availability
 from retail_intel.domain.recommendations import (
     InsufficientInputs,
     InvalidTransition,
@@ -63,19 +64,30 @@ _ACTION_TO_TYPE = {
     "ENFORCE_MAP_POLICY": RecType.ESCALATE_COMPLIANCE,
     "OEM_PRIVATE_LABEL_ARBITRAGE": RecType.SOURCE_EQUIVALENT,
     "BASKET_BUILDER_BUNDLE": RecType.EVALUATE_PROMOTION,
+    "VERIFY_BEFORE_PRICING": RecType.INVESTIGATE,
 }
 _PRICE_TYPES = {RecType.REVIEW_PRICE, RecType.HOLD_PRICE, RecType.EVALUATE_PROMOTION}
 
 
 def _stable_id(a: MerchandisingAction) -> str:
-    key = f"{a.action_type}|{a.internal_sku}|{a.competitor_sku}"
+    # A changed competitor price or availability is a new recommendation, not an edit of an approved one.
+    key = f"{a.action_type}|{a.internal_sku}|{a.competitor_sku}|{a.competitor_price}|{a.competitor_availability}"
     return "rec_" + hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def _generate(state, internal, competitor) -> RecommendationsSummary:
+    return recommendation_engine.generate_recommendations(
+        internal, competitor, fx=state.fx_rates(),
+        review_reasons=lambda listing_id: state.signals(listing_id).review_reasons)
 
 
 def _register(state, actions: List[MerchandisingAction]) -> None:
     """Idempotently turn engine output into governed Recommendations (status PROPOSED)."""
     for a in actions:
         a.workflow_id = _stable_id(a)
+        evidence_uri, _ = state.observations.put_evidence({
+            "competitor_listing_id": a.competitor_sku, "price": a.price_breakdown,
+            "availability": a.competitor_availability})
         rec_type = _ACTION_TO_TYPE.get(a.action_type, RecType.INVESTIGATE)
         price_action = rec_type in _PRICE_TYPES
         cur = Decimal(str(a.internal_price))
@@ -93,9 +105,13 @@ def _register(state, actions: List[MerchandisingAction]) -> None:
             currency="USD",
             current_price=cur,
             proposed_price=prop,
+            competitor_price=Decimal(str(a.competitor_price)),
+            competitor_availability=a.competitor_availability,
+            price_breakdown=a.price_breakdown,
+            evidence_ids=[evidence_uri],
             rationale=a.strategic_rationale,
             assumptions=[
-                "Demo/synthetic catalog data; currency assumed USD (catalog carries no currency field).",
+                "Demo/synthetic catalog data; a record without a currency is read as USD and flagged.",
                 "Engine rationale is a hypothesis, not a verified competitor intent.",
             ],
             estimate=estimate if not isinstance(estimate, InsufficientInputs) else None,
@@ -110,7 +126,18 @@ def _context_for(state, rec: Recommendation) -> SkuContext:
         raise HTTPException(status_code=409, detail=f"Internal SKU {rec.internal_sku} is not in the active catalog")
     cogs = raw.get("cost_of_goods")
     inv = raw.get("inventory_units")
+    competitor: Dict[str, Any] = {}
+    if rec.competitor_listing_id:  # also for a recommendation stored before these facts were recorded
+        listing = state.competitor_raw_dict.get(rec.competitor_listing_id)
+        quote = state.quote(listing) if listing else None
+        competitor = {
+            "competitor_checked": True,
+            "competitor_price": quote.effective_price if quote else None,
+            "competitor_availability": listing_availability(listing or {}).state,
+            "competitor_review_reasons": state.signals(rec.competitor_listing_id).review_reasons,
+        }
     return SkuContext(
+        **competitor,
         internal_sku=rec.internal_sku,
         price=Decimal(str(raw["current_price"])),
         currency="USD",
@@ -155,7 +182,7 @@ async def get_merchandising_recommendations(
         competitor = ds["competitor_catalog"]
         state.publish_catalog(internal, competitor)
 
-    summary = recommendation_engine.generate_recommendations(internal, competitor)
+    summary = _generate(state, internal, competitor)
     _register(state, summary.top_actions)
 
     # Filter actions if query parameters provided
@@ -186,7 +213,7 @@ async def get_executive_kpis(request: Request):
         competitor = ds["competitor_catalog"]
         state.publish_catalog(internal, competitor)
 
-    summary = recommendation_engine.generate_recommendations(internal, competitor)
+    summary = _generate(state, internal, competitor)
 
     return {
         "revenue_at_risk_usd": summary.total_revenue_at_risk_usd,
@@ -231,7 +258,8 @@ async def orchestrate_multi_agent_recommendation(
     candidates = state.bi_encoder.retrieve_candidates(comp_rec, top_k=1)
     best_internal = candidates[0][2] if candidates else list(state.internal_dict.values())[0]
 
-    cogs = float((best_internal.raw_payload_ref or {}).get("cost_of_goods", best_internal.effective_price * 0.55))
+    cogs = float((best_internal.raw_payload_ref or {}).get(
+        "cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
 
     # Execute full multi-agent reasoning flow
     intelligence = await state.supervisor.execute_reasoning_flow(
@@ -244,7 +272,11 @@ async def orchestrate_multi_agent_recommendation(
     # Formulate dynamic recommendation directive from agent output
     directive_action = "AUTO_REPRICE_VOLUME_DEFENSE"
     urgency = "HIGH"
-    if intelligence.strategy.causal_intent == "PHANTOM_STOCK_LURE":
+    signals = state.signals(sku)
+    unverified = ("AVAILABILITY_UNVERIFIED", "PRICE_NOT_COMPARABLE", "NOT_YET_AVAILABLE")
+    if signals.review_reasons or intelligence.strategy.causal_intent in unverified:
+        directive_action = "VERIFY_BEFORE_PRICING"
+    elif intelligence.strategy.causal_intent == "PHANTOM_STOCK_LURE":
         directive_action = "HOLD_MARGIN_PHANTOM_DEFENSE"
         urgency = "IMMEDIATE"
     elif intelligence.verdict == "EQUIVALENT_PRIVATE_LABEL":
@@ -262,6 +294,10 @@ async def orchestrate_multi_agent_recommendation(
         "confidence": intelligence.confidence,
         "causal_intent": intelligence.strategy.causal_intent,
         "recommended_action": intelligence.strategy.recommended_action,
+        "competitor_effective_price": intelligence.effective_competitor_price,
+        "availability": comp_rec.availability.model_dump(mode="json"),
+        "price_breakdown": comp_rec.price.model_dump(mode="json"),
+        "signal_review_reasons": signals.review_reasons,
         "gross_margin_protected_usd": intelligence.strategy.gross_margin_protected_usd,
         "directive_action": directive_action,
         "urgency": urgency,

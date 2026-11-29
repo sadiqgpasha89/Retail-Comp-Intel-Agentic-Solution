@@ -1,6 +1,6 @@
 """Argument schemas and permissions of the agent tools. A tool call that is not listed here is refused."""
 
-from typing import Dict, Type
+from typing import Dict, Optional, Type
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from typing_extensions import Annotated
@@ -42,16 +42,9 @@ class OcrPanel(ToolArguments):
     title: Text
 
 
-class CheckoutBasket(ToolArguments):
-    pdp_url: Url
-    base_price: Money
-    on_page_coupon: Money = 0.0
-    cart_discount: Money = 0.0
-
-
 class VerifyFulfillment(ToolArguments):
     competitor_sku: Identifier
-    latency_days: Annotated[int, Field(ge=0, le=3650)]
+    latency_days: Optional[Annotated[int, Field(ge=0, le=3650)]]
     stock_status: Label
 
 
@@ -66,7 +59,6 @@ TOOL_SCHEMAS: Dict[str, Type[ToolArguments]] = {
     "inspect_pdp_elements": InspectPdp,
     "query_retail_knowledge_graph": QueryGraph,
     "ocr_nutrition_or_specs_panel": OcrPanel,
-    "simulate_checkout_basket": CheckoutBasket,
     "verify_fulfillment_inventory": VerifyFulfillment,
     "calculate_unit_price": UnitPrice,
 }
@@ -74,6 +66,5 @@ TOOL_SCHEMAS: Dict[str, Type[ToolArguments]] = {
 # Least privilege: the tools that each agent may call.
 AGENT_TOOLS = {
     "matcher": frozenset({"query_retail_knowledge_graph", "ocr_nutrition_or_specs_panel"}),
-    "promo": frozenset({"simulate_checkout_basket"}),
     "strategy": frozenset({"verify_fulfillment_inventory"}),
 }

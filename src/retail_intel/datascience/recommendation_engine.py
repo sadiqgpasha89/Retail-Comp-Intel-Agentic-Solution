@@ -3,10 +3,14 @@ Synthesizes competitive intelligence into executive merchandising actions,
 margin preservation directives, and revenue optimization strategies.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
+from retail_intel.domain.listing_price import (
+    PURCHASABLE, is_unfulfillable_offer, listing_availability, quote_listing,
+)
+from retail_intel.domain.pricing import FxRates
 
 logger = get_logger("datascience.recommendation_engine")
 
@@ -22,7 +26,10 @@ class MerchandisingAction(BaseModel):
     competitor_name: str
     competitor_sku: str
     internal_price: float
-    competitor_price: float
+    competitor_price: float          # canonical effective price per listing, the same as the catalog API returns
+    comparison_price: Optional[float] = None   # that price for the number of items in our pack
+    competitor_availability: Optional[str] = None
+    price_breakdown: Dict[str, Any] = Field(default_factory=dict)
     price_gap_pct: float
     category_price_index: float
     cogs: float
@@ -47,6 +54,7 @@ class RecommendationsSummary(BaseModel):
     competitor_count: int
     category_breakdown: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     top_actions: List[MerchandisingAction] = Field(default_factory=list)
+    excluded_not_comparable: List[str] = Field(default_factory=list)  # listings without a comparable price
 
 
 class RecommendationEngine:
@@ -60,6 +68,8 @@ class RecommendationEngine:
         internal_catalog: List[Dict[str, Any]],
         competitor_catalog: List[Dict[str, Any]],
         observations: Optional[List[Dict[str, Any]]] = None,
+        fx: Optional[FxRates] = None,
+        review_reasons: Callable[[str], List[str]] = lambda listing_id: [],
     ) -> RecommendationsSummary:
         """Generates structured retail recommendations from current internal and competitor market data."""
         internal_map = {item["sku"]: item for item in internal_catalog}
@@ -72,6 +82,7 @@ class RecommendationEngine:
 
         category_stats: Dict[str, Dict[str, Any]] = {}
         action_counter = 1
+        not_comparable: List[str] = []
 
         for comp in competitor_catalog:
             target_sku = comp.get("target_internal_sku") or comp.get("matched_sku_id")
@@ -91,7 +102,22 @@ class RecommendationEngine:
                 continue
 
             int_price = internal_item["current_price"]
-            comp_price = comp["final_effective_price"]
+            quote = quote_listing(comp, fx=fx)
+            compared = quote.for_pack(internal_item.get("pack_size") or 1)
+            if compared is None:
+                not_comparable.append(comp["competitor_sku"])
+                continue
+            listing_price = float(quote.effective_price)
+            comp_price = float(compared)
+            availability = listing_availability(comp)
+            purchasable = availability.state in PURCHASABLE
+            phantom = is_unfulfillable_offer(availability, bool(comp.get("is_phantom_stock")))
+            reasons = review_reasons(comp["competitor_sku"])
+            price_facts = {
+                "competitor_price": listing_price, "comparison_price": comp_price,
+                "competitor_availability": availability.state.value,
+                "price_breakdown": quote.model_dump(mode="json"),
+            }
             cogs = internal_item.get("cost_of_goods", int_price * 0.55)
             curr_margin = (int_price - cogs) / int_price if int_price > 0 else 0.0
             price_gap_pct = round(((comp_price - int_price) / int_price) * 100, 2)
@@ -114,8 +140,28 @@ class RecommendationEngine:
             weekly_velocity = internal_item.get("weekly_velocity_units", 350)
             challenge_class = comp.get("challenge_class", "STANDARD_MATCH")
 
+            # 0. A price move needs a purchasable offer without open signals. Unknown stock is not a stockout.
+            undercut = price_gap_pct < -5.0 and not comp.get("is_honeypot")
+            if reasons or (undercut and not phantom and not purchasable):
+                why = ", ".join(reasons) if reasons else f"availability is {availability.state.value}"
+                actions.append(MerchandisingAction(
+                    recommendation_id=f"REC-{action_counter:04d}", action_type="VERIFY_BEFORE_PRICING",
+                    urgency="HIGH", category=cat_name, internal_sku=internal_item["sku"],
+                    internal_title=internal_item["title"], competitor_id=comp["competitor_id"],
+                    competitor_name=comp["competitor_name"], competitor_sku=comp["competitor_sku"],
+                    internal_price=int_price, **price_facts, price_gap_pct=price_gap_pct,
+                    category_price_index=pi, cogs=cogs, current_gross_margin_pct=round(curr_margin * 100, 1),
+                    recommended_price=int_price, projected_margin_pct=round(curr_margin * 100, 1),
+                    financial_impact_usd=0.0,
+                    executive_directive=f"Verify the {comp['competitor_name']} listing before any price change.",
+                    strategic_rationale=f"No price action: {why}.",
+                    action_steps=["Check the listing's current price and availability at the source"],
+                    guardrails="Do NOT reprice from this observation.",
+                ))
+                action_counter += 1
+
             # 1. High-Velocity Elastic SKUs undercut by competitor -> AUTO-REPRICE
-            if price_gap_pct < -5.0 and not comp.get("is_phantom_stock") and not comp.get("is_honeypot"):
+            elif undercut and not phantom:
                 if comp_price >= (cogs * 1.12):
                     rec_p = round(comp_price, 2)
                     proj_margin = round((rec_p - cogs) / rec_p, 4)
@@ -136,7 +182,7 @@ class RecommendationEngine:
                         competitor_name=comp["competitor_name"],
                         competitor_sku=comp["competitor_sku"],
                         internal_price=int_price,
-                        competitor_price=comp_price,
+                        **price_facts,
                         price_gap_pct=price_gap_pct,
                         category_price_index=pi,
                         cogs=cogs,
@@ -157,7 +203,7 @@ class RecommendationEngine:
                     action_counter += 1
 
             # 2. Phantom Stock / Unfulfilled Lures -> HOLD MARGIN
-            elif comp.get("is_phantom_stock"):
+            elif phantom:
                 protected_val = round(weekly_velocity * (int_price - comp_price) * 4, 2)
                 margin_protected += protected_val
 
@@ -172,7 +218,7 @@ class RecommendationEngine:
                     competitor_name=comp["competitor_name"],
                     competitor_sku=comp["competitor_sku"],
                     internal_price=int_price,
-                    competitor_price=comp_price,
+                    **price_facts,
                     price_gap_pct=price_gap_pct,
                     category_price_index=pi,
                     cogs=cogs,
@@ -181,7 +227,7 @@ class RecommendationEngine:
                     projected_margin_pct=round(curr_margin * 100, 1),
                     financial_impact_usd=protected_val,
                     executive_directive=f"Hold active price at ${int_price:.2f}; protect ${protected_val:,.2f} in gross margin.",
-                    strategic_rationale=f"{comp['competitor_name']} price of ${comp_price:.2f} is an unfulfillable phantom lure (lead time {comp.get('fulfillment_latency_days', 45)}d, stockout). Matching this price would destroy margin with zero conversion gain.",
+                    strategic_rationale=f"{comp['competitor_name']} price of ${comp_price:.2f} may not be fulfillable (availability {availability.state.value}, delivery days {comp.get('fulfillment_latency_days')}). Matching it would give up margin for an offer that shoppers may not be able to buy.",
                     action_steps=[
                         "Lock SKU against automated algorithmic price drops",
                         "Promote 'In Stock & Ready for Next-Day Delivery' badge on PDP",
@@ -206,7 +252,7 @@ class RecommendationEngine:
                     competitor_name=comp["competitor_name"],
                     competitor_sku=comp["competitor_sku"],
                     internal_price=int_price,
-                    competitor_price=comp_price,
+                    **price_facts,
                     price_gap_pct=price_gap_pct,
                     category_price_index=pi,
                     cogs=cogs,
@@ -242,7 +288,7 @@ class RecommendationEngine:
                     competitor_name=comp["competitor_name"],
                     competitor_sku=comp["competitor_sku"],
                     internal_price=int_price,
-                    competitor_price=comp_price,
+                    **price_facts,
                     price_gap_pct=price_gap_pct,
                     category_price_index=pi,
                     cogs=cogs,
@@ -278,7 +324,7 @@ class RecommendationEngine:
                     competitor_name=comp["competitor_name"],
                     competitor_sku=comp["competitor_sku"],
                     internal_price=int_price,
-                    competitor_price=comp_price,
+                    **price_facts,
                     price_gap_pct=price_gap_pct,
                     category_price_index=pi,
                     cogs=cogs,
@@ -322,6 +368,7 @@ class RecommendationEngine:
             competitor_count=len({c["competitor_id"] for c in competitor_catalog}),
             category_breakdown=formatted_cat_summary,
             top_actions=actions[:50],
+            excluded_not_comparable=not_comparable,
         )
 
 

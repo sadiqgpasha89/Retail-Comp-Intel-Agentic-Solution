@@ -17,6 +17,7 @@ from retail_intel.collection.catalog_sync import SyncReport, sync_listings
 from retail_intel.collection.cron import parse_cron
 from retail_intel.collection.partner_feed import FeedError, check_feed_config
 from retail_intel.core.logging import get_logger
+from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.sources import (
     ComplianceError,
     CompetitorSource,
@@ -124,6 +125,21 @@ async def import_listing_file(request: Request, source_id: str = Query(...), fmt
         rejected=[r.model_dump() for r in result.rejected], quarantined_rows=result.quarantined_rows,
         source_id=source_id, catalog=synced,
     )
+
+
+@router.get("/fx-rates", response_model=Optional[FxRates], dependencies=[Depends(can_read)])
+async def get_fx_rates(request: Request):
+    """The rate table used for cross-currency prices, or null. Without it such prices are not comparable."""
+    return get_app_state(request).fx_rates()
+
+
+@router.put("/fx-rates", response_model=FxRates)
+async def put_fx_rates(rates: FxRates, request: Request, principal: Principal = Depends(can_administer)):
+    """Supplies a dated rate table. `rates[c]` = units of currency c for 1 unit of `base`."""
+    if rates.as_of.tzinfo is None:
+        raise HTTPException(status_code=422, detail="as_of needs a time zone")
+    get_app_state(request).set_fx_rates(rates, principal.subject)
+    return rates
 
 
 @router.get("/observations/history", dependencies=[Depends(can_read)])

@@ -114,6 +114,16 @@ A comparison is only like-for-like if both sides use the same `basis`, tax treat
 > `/intelligence/analyze` calls `listing_conflicts` and `guard_auto_match` in `_finalize`, the single exit of the analysis, and stores the `MatchDecision` with the source records.
 
 ### 4.4 Observations, provenance, immutability
+### Canonical price and availability
+
+`domain/listing_price.py` is the only pricing path of the live system. `quote_listing(record, fx, request)` returns a `PriceQuote`: the effective price per listing and per item in USD, the `compute_effective_price` breakdown in the listing currency, the FX rate used, flags, and `gap` when there is no comparable price (no FX rate, tax-inclusive price without a rate, unknown requested shipping). The old `final_effective_price` field is ignored; `on_page_coupon` and `cart_discount` are converted to offers by `legacy_offers`.
+
+- `GET /api/v1/catalog/competitor` returns `effective_price`, `price` and `availability` for each listing.
+- `POST /api/v1/intelligence/analyze` accepts `quantity`, `assume_conditions` and `include_shipping`, and stores the price and availability as audit evidence.
+- `GET /api/v1/catalog/competitor/{id}/signals` returns price and availability history, changes and hypotheses.
+- `GET`/`PUT /api/v1/fx-rates` reads or supplies the rate table (administrator).
+- A price recommendation needs a purchasable competitor offer, a comparable price and no open signals. Approval re-reads these facts and blocks a changed price.
+
 - `Observation` = kind (`price`, `availability`, `promotion`), listing id, region, currency, observed time, kind-specific `values`, `Provenance`, quality flags.
 - `observation_id = "obs_" + kind[:3] + "_" + sha256(canonical_json([kind, source_id, listing_id, region, payload_hash, values]))[:20]`. The same payload yields the same id, so `append_observation` returns `False` for a duplicate rather than inserting.
 - Tables `evidence`, `observation` and `audit_event` carry `BEFORE UPDATE` and `BEFORE DELETE` triggers that raise, so the application cannot mutate history through the normal connection.
@@ -132,7 +142,7 @@ See diagram 08 and FR-32…40. Implementation notes:
 ### 4.7 Sources and import
 - `ComplianceGate.assert_allowed(source, action)`: never-permitted actions → error; demo type → allowed; otherwise requires `permitted` with `basis`, not revoked, action in `allowed_actions`.
 - `TokenBucket(per_minute, burst)` and `retry_with_backoff(fn, attempts, base_delay, max_delay)` (exponential, capped, no jitter) are provided for adapters.
-- `import_listings` required columns: `competitor_sku`, `title`, `price`, `currency`. Optional: `list_price`, `shipping_fee`, `pack_size`, `delivery_days`, `availability`, `observed_at`, `gtin`, `brand`, `category`, `region`, `url`, `description`, `offers` (JSON). Each row is rejected with a reason on missing/invalid values; suspicious text sets `SUSPICIOUS_CONTENT` + `QUARANTINED`; bad GTIN checksums set `UNVERIFIED_GTIN`.
+- `import_listings` required columns: `competitor_sku`, `title`, `price`, `currency`. Optional: `list_price`, `shipping_fee`, `pack_size`, `delivery_days`, `availability`, `observed_at`, `gtin`, `brand`, `category`, `region`, `url`, `description`, `offers` (JSON), `tax_treatment`, `tax_rate`, `free_shipping_threshold`. Each row is rejected with a reason on missing/invalid values; suspicious text sets `SUSPICIOUS_CONTENT` + `QUARANTINED`; bad GTIN checksums set `UNVERIFIED_GTIN`.
 
 ### 4.8 Signals
 Pure functions over `Observation` lists: price change detection, robust z-score outliers (median/MAD, threshold 3.5), volatility, discount depth, promotion frequency, price gap/index/weighted index, assortment gaps, coverage, new/delisted sets. `hypothesize_price_move` returns labelled hypotheses with alternatives; confidence is capped at 0.6 and a single-source sharp move is first labelled a possible data artefact.
@@ -172,7 +182,7 @@ Only the matcher calls a model, and only for a score from the escalation thresho
 - **Permission:** the compliance gate runs when a run is queued, before each request and before each page is saved. The rate limit of the source is a 60-second window shared by workers.
 - **Schedule:** `schedule_cron` has five fields in UTC. Missed times give one run.
 - **Adapter:** `PARTNER_FEED` sources only. `GET <url>?limit=&cursor=&updated_since=` with a bearer token returns `{"schema_version": "1", "listings": [...], "next_cursor", "watermark"}`. Listing fields are those of the file import. HTTPS, a host in `FEED_ALLOWED_HOSTS` with public addresses, no redirects, 5 MB per page. The watermark moves only after a complete run.
-- **To analysis:** usable observations from a run or a file import update the competitor catalog that `/analyze` reads. Quarantined rows, currencies other than USD, and listing IDs of another competitor are left out (the last two are reported).
+- **To analysis:** usable observations from a run or a file import update the competitor catalog that `/analyze` reads. Quarantined rows and listing IDs of another competitor are left out (the latter are reported). A listing without a comparable price, such as one in a currency with no FX rate, stays in the catalog without a price and is reported as `listings_not_comparable`.
 - **Product master:** `POST /catalog/internal/import` (admin) validates all rows, reports created, updated, unchanged and removed products, and changes nothing unless `dry_run` is `false`.
 - **Limits:** a listing that leaves a feed stays in the catalog. The dataset pipelines replace the whole catalog. The address check does not pin the connection to the checked address. A slow feed can hold a run up to the time limit of each read. Shipping fees and offers are stored but not part of the compared price. Run records have no cleanup.
 
@@ -281,4 +291,4 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 ## 12. Known limitations
 
-See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no proven live source, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.
+See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no proven live source, alerts or reports; deployment unvalidated; integration tests unexecuted here.

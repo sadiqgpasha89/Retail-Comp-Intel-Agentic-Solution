@@ -148,7 +148,7 @@ Click the glowing **"Run Full Pipeline"** button in the top navigation header:
 
 Each recommendation card is a governed item with a lifecycle: `PROPOSED → REVIEWED → APPROVED` (or `REJECTED`), then optionally `ACTIONED → MEASURED`. Items expire after 7 days.
 
-- **Approve (policy-checked)** reviews and approves in one click as the signed-in user (`demo-user` in demo mode). The server runs the policy checks: known cost of goods, margin floor (default 10% of price), price floor/ceiling, MAP when known, maximum change (default 30%), currency, region and stock. If any check fails, the card shows the violations and nothing changes.
+- **Approve (policy-checked)** reviews and approves in one click as the signed-in user (`demo-user` in demo mode). The server runs the policy checks: known cost of goods, margin floor (default 10% of price), price floor/ceiling, MAP when known, maximum change (default 30%), currency, region and stock. For a price change that follows a competitor it also requires that the competitor offer is still purchasable, comparable, unchanged in price and free of open signals. If any check fails, the card shows the violations and nothing changes.
 - A successful approval is **a decision record only**. The dashboard then shows a dry run of what would be applied. No price is changed anywhere, because downstream writes are disabled and no repricer or ERP integration ships.
 - Approval needs an approver role. Demo mode (`AUTH_MODE=demo`) has no login and serves only the computer that runs the application. Shared deployments use an identity provider (TSD sections 7 and 9).
 - Every step is recorded in a hash-chained audit trail: `GET /api/v1/audit`, verify with `GET /api/v1/audit/verify`.

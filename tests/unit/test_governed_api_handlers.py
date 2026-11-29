@@ -29,6 +29,9 @@ INTERNAL = [
 def request_obj():
     state = ApplicationState()
     state.internal_raw_list = INTERNAL
+    # Approval of a price move re-reads the competitor listing behind it.
+    state.competitor_raw_dict = {"C-1": {"competitor_sku": "C-1", "scraped_base_price": 80.0, "currency": "USD",
+                                         "stock_status": "IN_STOCK"}}
     return SimpleNamespace(state=SimpleNamespace(app_state=state)), state
 
 

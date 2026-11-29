@@ -7,11 +7,13 @@ import re
 import time
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.core.providers import BaseStorageProvider, get_storage_provider
+from retail_intel.domain.availability import AvailabilityState
+from retail_intel.domain.listing_price import listing_availability
 
 logger = get_logger("data_engineering.ingestion")
 
@@ -31,17 +33,28 @@ class IngestionPayload(BaseModel):
     scraped_base_price: float
     on_page_coupon: float = 0.0
     cart_discount: float = 0.0
-    final_effective_price: float
+    final_effective_price: Optional[float] = None   # legacy input; never used to price (see domain.listing_price)
+    currency: Optional[str] = None
+    offers: List[Dict[str, Any]] = Field(default_factory=list)
+    tax_treatment: str = "UNKNOWN"
+    tax_rate: Optional[float] = None
+    shipping_fee: Optional[float] = None
+    free_shipping_threshold: Optional[float] = None
     unit_measure: str = "count"
     pack_size: int = 1
-    stock_status: str = "IN_STOCK"
-    fulfillment_latency_days: int = 2
+    stock_status: str = "UNKNOWN"
+    fulfillment_latency_days: Optional[int] = None
     pdp_url: str
     image_url: str = ""
     specifications: Dict[str, Any] = Field(default_factory=dict)
     customer_reviews_summary: str = ""
     is_honeypot: bool = False
     is_phantom_stock: bool = False
+
+    @field_validator("stock_status", mode="before")
+    @classmethod
+    def _unobserved(cls, value: Any) -> Any:
+        return "UNKNOWN" if value is None else value
 
 
 class RawCrawlEvent(BaseModel):
@@ -85,9 +98,13 @@ class IngestionPipeline:
 
     def detect_phantom_stock(self, payload: IngestionPayload) -> bool:
         """Flags unfulfilled phantom stock listings (predatory algorithmic bot lures)."""
+        availability = listing_availability(payload.model_dump())
+        if availability.state == AvailabilityState.UNKNOWN:
+            return False  # not observed is not a stock finding
         if payload.is_phantom_stock:
             return True
-        if payload.stock_status in ["BACKORDER", "OUT_OF_STOCK"] and payload.fulfillment_latency_days >= 30:
+        if (availability.state in (AvailabilityState.BACKORDER, AvailabilityState.OUT_OF_STOCK)
+                and (payload.fulfillment_latency_days or 0) >= 30):
             return True
         specs = payload.specifications or {}
         if "sold out" in str(specs.get("stock_flag", "")).lower():

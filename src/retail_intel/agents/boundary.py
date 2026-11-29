@@ -10,6 +10,8 @@ from typing import Any, List, Set
 
 from retail_intel.core.config import settings
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
+from retail_intel.domain.availability import Availability
+from retail_intel.domain.listing_price import PriceQuote
 from retail_intel.domain.safety import MAX_FIELD_CHARS, clean_text, is_approved_url, scan_untrusted_text
 
 MAX_ITEMS = 100   # entries in one mapping or list
@@ -46,6 +48,10 @@ def prepare(record: NormalizedProductRecord) -> NormalizedProductRecord:
     flags: Set[str] = set(record.content_flags)
     fields = record.model_dump(exclude={"content_flags"})
     cleaned = {name: _clean(value, flags, name) for name, value in fields.items()}
+    # The nested models hold listing text too (offer descriptions), so they are cleaned and rebuilt.
+    for name, model in (("price", PriceQuote), ("availability", Availability)):
+        if cleaned.get(name) is not None:
+            cleaned[name] = model.model_validate(cleaned[name])
     return record.model_copy(update={**cleaned, "content_flags": sorted(flags)})
 
 

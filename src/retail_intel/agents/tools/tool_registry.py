@@ -8,6 +8,8 @@ from pydantic import BaseModel, ValidationError
 from retail_intel.core.logging import get_logger
 from retail_intel.agents.graph.knowledge_graph import RetailKnowledgeGraph
 from retail_intel.agents.tools.schemas import AGENT_TOOLS, TOOL_SCHEMAS
+from retail_intel.domain.availability import AvailabilityState, classify_availability
+from retail_intel.domain.listing_price import PURCHASABLE, is_unfulfillable_offer
 
 logger = get_logger("agents.tools")
 
@@ -84,36 +86,28 @@ class ToolRegistry:
             "confidence": 0.90,
         }
 
-    def simulate_checkout_basket(
-        self, pdp_url: str, base_price: float, on_page_coupon: float = 0.0, cart_discount: float = 0.0
-    ) -> Dict[str, Any]:
-        """Simulates shopper interaction: clipping on-page digital coupons and discovering basket discounts."""
-        total_discount = on_page_coupon + cart_discount
-        final_basket_price = max(0.01, base_price - total_discount)
-        return {
-            "pdp_url": pdp_url,
-            "base_msrp": base_price,
-            "coupon_clipped_amount": on_page_coupon,
-            "cart_basket_reduction": cart_discount,
-            "final_checkout_price": round(final_basket_price, 2),
-            "effective_discount_pct": round((total_discount / max(0.01, base_price)) * 100, 2),
-            # A discount below list is NOT evidence of a MAP violation (the MAP price is not known here);
-            # it only means the effective price should be reviewed against MAP by a human.
-            "requires_map_review": total_discount > 0,
-        }
-
     def verify_fulfillment_inventory(
-        self, competitor_sku: str, latency_days: int, stock_status: str
+        self, competitor_sku: str, latency_days: Optional[int], stock_status: str
     ) -> Dict[str, Any]:
         """Validates fulfillment viability across regional zip codes to isolate phantom listings."""
-        is_phantom = stock_status in ["BACKORDER", "OUT_OF_STOCK"] or latency_days >= 30
+        availability = classify_availability(stock_status, latency_days, latency_days)
+        is_phantom = is_unfulfillable_offer(availability)
+        if availability.state == AvailabilityState.UNKNOWN:
+            score, recommendation = None, "VERIFY_AVAILABILITY"
+        elif is_phantom:
+            score, recommendation = 0.10, "ISOLATE_FROM_REPRICER"
+        elif availability.state in PURCHASABLE:
+            score, recommendation = 0.95, "ALLOW_PRICE_MATCH"
+        else:
+            score, recommendation = 0.50, "VERIFY_AVAILABILITY"
         return {
             "competitor_sku": competitor_sku,
             "fulfillment_latency_days": latency_days,
             "stock_status": stock_status,
+            "availability": availability.state.value,
             "is_phantom_stock": is_phantom,
-            "fulfillment_viability_score": 0.10 if is_phantom else 0.95,
-            "recommendation": "ISOLATE_FROM_REPRICER" if is_phantom else "ALLOW_PRICE_MATCH",
+            "fulfillment_viability_score": score,
+            "recommendation": recommendation,
         }
 
     def calculate_unit_price(self, effective_price: float, pack_size: int, unit_measure: str) -> Dict[str, Any]:

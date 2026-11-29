@@ -36,11 +36,11 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
-| Ingest internal master and competitor listings | implemented | `POST /catalog/internal/import`, file import and feed collection update the analysed catalog | USD only; no delisting |
+| Ingest internal master and competitor listings | implemented | `POST /catalog/internal/import`, file import and feed collection update the analysed catalog | Internal catalog is USD only; no delisting |
 | Identifier/attribute capture | implemented | `normalization_pipeline.py` `NormalizedProductRecord` | Source values preserved in `raw_payload_ref` |
 | Detect new/delisted listings | implemented (library) | `signals.new_and_delisted`, tests | Not surfaced in API/UI |
 | Configurable taxonomy (GPC or tenant) | partial | GPC alignment in normalizer; `configs/category_weights.yaml` | Fixed mapping; no tenant taxonomy editor; weights file is not loaded by code (B-14) |
-| Unit/pack/currency normalization, source values preserved | implemented | `domain/units.py`, `domain/pricing.py` `FxRates`; `test_matching_and_units.py` | FX rates are caller-supplied; no rate feed |
+| Unit/pack/currency normalization, source values preserved | implemented | `domain/listing_price.py` compares per item across pack sizes and converts with a supplied `FxRates` table (`PUT /api/v1/fx-rates`); `test_canonical_pricing.py` | No rate feed. The current table also prices history points |
 | Coverage and product-gap opportunities | implemented (library) | `signals.assortment_gaps`, `category_coverage`, `observed_share_of_assortment` | Not exposed via API |
 
 ## 2.3 Identity resolution and matching
@@ -62,11 +62,11 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
 | Track list/sale/unit/reference price, shipping | implemented | `price_values`, `Observation`; `test_pricing.py` | |
-| Effective comparable price with transparent breakdown | implemented | `compute_effective_price` (Decimal), `EffectivePrice.breakdown`; 10 tests | Library; the live pipeline's `effective_price` still comes from the legacy normalizer |
+| Effective comparable price with transparent breakdown | implemented | `domain/listing_price.py` calls `compute_effective_price` for the catalog, analysis, recommendations and approval checks; `test_pricing.py`, `test_canonical_pricing.py` | A record without a currency is read as USD and flagged `CURRENCY_ASSUMED` |
 | Offer mechanics: coupons, cart discounts, multi-buy, bundles, threshold, loyalty, payment offers | implemented | `OfferType`, `Condition`; tests cover each | Extraction of offers from raw pages is not implemented (importer accepts a structured `offers` column) |
-| Conditional vs generally available prices | implemented | `Condition`, `assume_conditions`; tests | |
-| Tax/shipping treatment explicit | implemented | `TaxTreatment`, `include_shipping` | |
-| Price-change detection, discount depth/frequency, volatility, index | implemented (library) | `signals.py`; `test_store_and_signals.py` | Not exposed via API |
+| Conditional vs generally available prices | implemented | `assume_conditions` on `/analyze`; the catalog and recommendations use the general price; tests | The dashboard has no control for conditions or quantity |
+| Tax/shipping treatment explicit | implemented | `TaxTreatment`, `include_shipping` on `/analyze`; import columns; tests | Unknown tax treatment is flagged and compared as shown |
+| Price-change detection, discount depth/frequency, volatility, index | partial | Price changes and hypotheses: `GET /catalog/competitor/{id}/signals`; other measures in `signals.py` | Changes compare observed selling prices before offers. Other measures are not exposed |
 | Historical timelines with evidence, reproducible "as of" | implemented | `ObservationStore.history(as_of=...)`; `GET /api/v1/observations/history`; tests | |
 | MAP/contract flag for human review (no accusations) | implemented | `PolicyEngine` `MAP_VIOLATION` blocks approval; promo flag renamed `requires_map_review` | MAP price must be supplied on the SKU context; the demo catalogue has none |
 
@@ -75,8 +75,8 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
 | States: in/low/out/preorder/backorder/unknown, with delivery window recorded; unknown is not out-of-stock | implemented | `domain/availability.py`; `test_availability.py` | |
-| Availability and delivery-promise change detection | implemented (library) | `detect_availability_change` | Not exposed via API |
-| Phantom inventory as a hypothesis from repeated observations | implemented (library) | `phantom_inventory_hypothesis` (needs ≥2 samples) | The legacy tier-3 path still labels `UNFULFILLED_PHANTOM` from a single listing |
+| Availability and delivery-promise change detection | implemented | `detect_availability_change`; signals endpoint and dashboard | Needs imported or collected observations; the demo catalog has none |
+| Phantom inventory as a hypothesis from repeated observations | implemented | `phantom_inventory_hypothesis` (needs ≥2 samples) sends the match to review and blocks a price move | The tier-3 path still labels `UNFULFILLED_PHANTOM` from a single listing with a known out-of-stock or back-order state |
 | No inferred competitor stock quantities | implemented | No code path computes one | |
 
 ## 2.6 Signals, analytics, strategy
@@ -117,7 +117,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Product comparison | partial | "Inspect" side-by-side |
 | Pricing & promotions | partial | Effective price shown; no history chart wired to `observations/history` |
 | Assortment intelligence | missing | library only |
-| Inventory & fulfilment | missing | library only |
+| Inventory & fulfilment | partial | availability states and changes per listing |
 | Recommendations | partial | Cards plus policy-checked approve (dry-run); no outcomes view |
 | Agent operations | partial | Multi-agent mesh, SSE thought stream, HITL queue |
 | Administration | missing | no user/role/source UI |
@@ -129,7 +129,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 |---|---|---|
 | Supervisor with typed state, step budget | partial | `agents/supervisor.py`, `agent_step_budget`, `agent_max_iterations`; no cancellation or time/cost budget |
 | Matcher / Promo / Strategy / Reflection | partial | `agents/*` | Deterministic rules; only the matcher can take a model proposal |
-| Source/discovery worker, Availability verifier, Market-signal agent, Reporting assistant | missing as agents | Availability and signal logic exist as deterministic library code |
+| Source/discovery worker, Availability verifier, Market-signal agent, Reporting assistant | missing as agents | Availability and signal logic run as deterministic code in the analysis path |
 | Prompt-injection resistance | partial | `agents/boundary.py` on every agent entry; `tests/integration/test_untrusted_content.py` | Pattern-based, English only (B-18) |
 | Decision policy: recommendations only by default | implemented | See 2.8 |
 
@@ -210,7 +210,6 @@ Maps every requirement in the implementation plan to what the repository actuall
 | B-13 | Scheduled reports and CSV/XLSX/PDF export | 5 |
 | B-14 | Load `configs/category_weights.yaml` (currently unused) or delete it | 3 |
 | B-15 | Dependency lock file; CI running the full suite with real packages | 6 |
-| B-16 | Wire the domain libraries (effective price, availability, signals) into the analysis path and UI | 3, 5 |
 | B-18 | Stronger content screening (more languages, a classifier), and network-level URL checks with the first real adapter | 4, 8 |
 | B-17 | Deployment validation, load tests, backup/restore drill, security review | 6 |
 

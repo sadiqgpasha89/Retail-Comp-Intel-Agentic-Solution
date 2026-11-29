@@ -48,7 +48,10 @@ from retail_intel.api.routes.governance import router as governance_router
 from retail_intel.api.routes.collection import router as collection_router
 from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
+from retail_intel.domain.listing_price import PriceQuote, QuoteRequest, quote_listing
+from retail_intel.domain.listing_signals import ListingSignals, listing_signals
 from retail_intel.domain.match_classes import MatchDecision, MatchEvidence
+from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.recommendations import PolicyConfig, PolicyEngine, RecommendationWorkflow
 from retail_intel.domain.sources import CompetitorSource, SourceRegistry
 from retail_intel.domain.store import ObservationStore, is_ephemeral
@@ -103,7 +106,7 @@ class ApplicationState:
         self.internal_records: List[NormalizedProductRecord] = []
 
         # Service instances — initialised in lifespan to respect async context
-        self.normalizer = NormalizationPipeline()
+        self.normalizer = NormalizationPipeline(fx_provider=lambda: self.fx_rates())
         self.ingestion_pipeline = IngestionPipeline(tenant_id=tenant_id)
         self.feature_store = FeatureStore()
         self.stream_broker = StreamBroker()
@@ -123,6 +126,7 @@ class ApplicationState:
         self.hitl_queue = HITLReviewQueue(
             self.observations.documents("hitl_task", HITLTask), self.observations.transaction)
         self.match_decisions = self.observations.documents("match_decision", MatchDecision)
+        self._fx = self.observations.documents("fx_rates", FxRates)
         self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
         self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
         self.catalog_version: Optional[str] = None             # version that the caches were built from
@@ -138,6 +142,30 @@ class ApplicationState:
             writes_enabled=settings.writes_enabled,
         )
 
+
+    def fx_rates(self) -> Optional[FxRates]:
+        """The rate table that an administrator supplied, or None. No rate is ever assumed."""
+        return self._fx.get("current")
+
+    def set_fx_rates(self, rates: FxRates, actor: str) -> None:
+        with self.observations.transaction():
+            uri, _ = self.observations.put_evidence(rates.model_dump_json())
+            self._fx["current"] = rates
+            self.audit_log.record(actor, "fx_rates_set", "fx_rates", "current", {
+                "base": rates.base, "source": rates.source, "as_of": rates.as_of.isoformat(), "evidence": uri})
+
+    def quote(self, listing: Dict[str, Any], request: Optional[QuoteRequest] = None) -> PriceQuote:
+        """The canonical price of a competitor catalog record."""
+        return quote_listing(listing, fx=self.fx_rates(), request=request)
+
+    def signals(self, listing_id: str) -> ListingSignals:
+        item = self.competitor_raw_dict.get(listing_id) or {}
+        return listing_signals(self.observations, tenant_id=self.tenant_id, listing_id=listing_id,
+                               competitor_id=item.get("competitor_id"), fx=self.fx_rates())
+
+    def comparable_prices(self) -> List[float]:
+        quotes = (self.quote(item) for item in self.competitor_raw_list)
+        return [float(q.effective_price) for q in quotes if q.effective_price is not None]
 
     def record_match_decision(self, decision: MatchDecision, listings: Dict[str, Dict[str, Any]]) -> None:
         """Stores a decision with the source records that it used, and audits it, in one transaction."""
@@ -197,8 +225,9 @@ class ApplicationState:
                 })
                 graph.add_edge(item["sku"], oem_id, "MANUFACTURED_BY", {})
         for item in snapshot.competitor:
+            price = self.quote(item).effective_price
             graph.add_node(item["competitor_sku"], "Competitor_SKU", {
-                "title": item["title"], "effective_price": item["final_effective_price"],
+                "title": item["title"], "effective_price": None if price is None else float(price),
                 "competitor": item["competitor_name"],
             })
             if oem_id := item.get("specifications", {}).get("oem_factory_id"):

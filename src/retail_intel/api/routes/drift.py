@@ -15,9 +15,5 @@ router = APIRouter(prefix="/api/v1/drift", tags=["drift"])
 async def get_drift_status(request: Request):
     """Returns current statistical drift report across price distribution, embeddings, and concepts."""
     state = get_app_state(request)
-    prices = [
-        c["final_effective_price"]
-        for c in state.competitor_raw_list
-        if c.get("final_effective_price") is not None
-    ]
+    prices = state.comparable_prices()
     return state.drift_radar.run_comprehensive_audit(current_prices=prices)

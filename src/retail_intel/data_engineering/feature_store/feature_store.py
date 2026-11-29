@@ -96,7 +96,7 @@ class FeatureStore:
         combined_text = f"{record.brand_clean} {record.title_clean} {record.gpc_category_name}"
         e_text = self._encode_text(combined_text)
         e_vis = self._encode_visual(record.image_url, record.title_clean)
-        e_attr = self._encode_attributes(record.normalized_attributes, record.pack_size, record.effective_price)
+        e_attr = self._encode_attributes(record.normalized_attributes, record.pack_size, record.effective_price or 0.0)
 
         e_product = (alpha * e_text) + (beta * e_vis) + (gamma * e_attr)
         norm = np.linalg.norm(e_product)
