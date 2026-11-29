@@ -52,7 +52,7 @@ async def test_edge_case_private_label_oem(sample_competitor_items, sample_inter
     intel = await supervisor.execute_reasoning_flow(comp_rec, int_rec, initial_tau=0.82)
 
     assert intel.verdict == "EQUIVALENT_PRIVATE_LABEL"
-    assert intel.confidence >= 0.90
+    assert intel.confidence == 0.82  # the OEM link names the match type but does not raise the score
     assert "Knowledge Graph" in intel.resolution.reasoning or "OEM" in intel.resolution.reasoning
 
 

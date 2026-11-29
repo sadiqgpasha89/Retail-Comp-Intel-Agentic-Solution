@@ -146,7 +146,7 @@
       <div class="card tier" style="--c:var(--t3)"><div class="tag">Tier 3 · Agents</div><h3>Multi-agent reasoning</h3>
         <p>For <code>0.65 ≤ τ &lt; 0.92</code>, a Supervisor runs a Plan, Execute, Reflect, Report loop with specialist agents and a truth-hierarchy guardrail.</p></div>
       <div class="card tier" style="--c:var(--t4)"><div class="tag">Tier 4 · Human</div><h3>Merchandiser review</h3>
-        <p>Low confidence (<code>τ &lt; 0.65</code>) or conflicting evidence goes to a review queue. Decisions feed back into drift monitoring and retraining.</p></div>
+        <p>A borderline score (<code>0.40 ≤ τ &lt; 0.65</code>), conflicting evidence or a phantom-stock warning goes to a review queue. A score below 0.40 without a warning means no equivalent. Decisions feed back into drift monitoring and retraining.</p></div>
     </div>
   </section>
 
@@ -221,7 +221,7 @@
     <p class="sub">What this repository does and does not claim.</p>
     <ul>
       <li>All data is synthetic demo data. No live competitor feed is connected; nothing is scraped.</li>
-      <li>The LLM layer is simulated unless you configure a provider. Match accuracy on the 8-case golden set is measured live (7/8 at the time of writing), not asserted.</li>
+      <li>The LLM layer is simulated unless you configure a provider. Match accuracy on the 8-case golden set is measured live (5/8 at the time of writing), not asserted.</li>
       <li>Recommendations only: approval is a decision record, execution is a dry run, and downstream writes are disabled by default.</li>
       <li>See the capability matrix for every feature marked implemented, partial, mocked or missing.</li>
     </ul>

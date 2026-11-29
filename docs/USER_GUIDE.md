@@ -77,7 +77,7 @@ Actionable commercial directives formulated using retail merchandising business 
   - **Tier 1 (Deterministic Rules, τ = 1.0)**: Exact barcode / GTIN-14 matches and hard brand filters.
   - **Tier 2 (Classical ML, τ ≥ 0.92)**: Bi-encoder ANN retrieval and Cross-encoder semantic re-ranking.
   - **Tier 3 (Multi-Agent Cognitive Arbiter, 0.65 ≤ τ < 0.92)**: LLM supervisor orchestrating Promo, Matcher, and Strategy agents.
-  - **Tier 4 (Human-in-the-Loop Gatekeeper, τ < 0.65 or Clash)**: Escalated to merchandiser queue.
+  - **Tier 4 (Human-in-the-Loop Gatekeeper, 0.40 ≤ τ < 0.65, Clash or Phantom)**: Escalated to merchandiser queue. Below τ = 0.40 the result is no internal equivalent, unless there is a clash or phantom warning.
 - **Multimodal SKU Comparison Card**:
   - Side-by-side view comparing competitor listing against internal catalog product (Specs, MSRP, COGS, Coupons, and OEM links).
 

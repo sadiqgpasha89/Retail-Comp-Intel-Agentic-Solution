@@ -36,13 +36,23 @@ def test_intelligence_analyze_exact_match(test_client):
 
 @pytest.mark.integration
 def test_intelligence_analyze_agentic_flow(test_client):
-    res = test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "NOV-CHAIR-ERGOPRO"})
+    res = test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "APX-COF-3PK-AMBIG"})
     assert res.status_code == 200
     data = res.json()
     assert data["resolution_tier"] == "TIER_3_AGENTIC"
-    assert data["verdict"] == "EQUIVALENT_PRIVATE_LABEL"
-    assert data["target_internal_sku"] == "INT-HOME-201"
+    assert data["verdict"] == "EXACT_MATCH"
+    assert data["target_internal_sku"] == "INT-GROC-101"
     assert data["agentic_intelligence"] is not None
+
+
+@pytest.mark.integration
+def test_intelligence_analyze_below_reject_threshold(test_client):
+    res = test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "NOV-CHAIR-ERGOPRO"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["confidence"] < 0.40
+    assert data["verdict"] == "NO_INTERNAL_EQUIVALENT"
+    assert data["target_internal_sku"] is None
 
 
 @pytest.mark.integration

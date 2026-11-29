@@ -607,9 +607,10 @@ function renderComparisonView(data) {
     <div class="product-pdp-card">
       <div class="pdp-header">
         <span class="pdp-source-badge internal">Internal Catalog Match</span>
-        <span class="pdp-sku">${data.target_internal_sku}</span>
+        <span class="pdp-sku">${data.target_internal_sku || '—'}</span>
       </div>
       <div class="pdp-body">
+        ${data.target_internal_sku ? `
         <h3 class="pdp-title">${data.target_internal_title || intItem.title || 'Internal Product'}</h3>
         <div class="pdp-meta-row">
           <span class="pdp-brand">Brand: ${intItem.brand || 'Internal Brand'}</span>
@@ -624,6 +625,7 @@ function renderComparisonView(data) {
           <div class="spec-item"><strong>Margin Floor:</strong> $${(intItem.margin_floor || 0).toFixed(2)}</div>
           <div class="spec-item"><strong>OEM Factory ID:</strong> ${(intItem.specifications || {}).oem_factory_id || 'N/A'}</div>
         </div>
+        ` : '<h3 class="pdp-title">No internal equivalent</h3>'}
       </div>
     </div>
   `;

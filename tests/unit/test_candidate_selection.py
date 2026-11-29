@@ -29,6 +29,8 @@ def _pair(sku, score):
         decision = DecisionSplit.AUTO_COMMIT
     elif score >= 0.65:
         decision = DecisionSplit.AGENTIC_ESCALATION
+    elif score >= 0.40:
+        decision = DecisionSplit.HUMAN_REVIEW
     else:
         decision = DecisionSplit.REJECT
     return ScoredCandidatePair(
@@ -45,6 +47,7 @@ async def _analyze(scores):
     state.rule_engine.evaluate.return_value.is_resolved = False
     state.bi_encoder.retrieve_candidates.return_value = [(sku, 0.9, _record(sku)) for sku in scores]
     state.cross_encoder.score_pair.side_effect = lambda comp, rec, sim: _pair(rec.sku, scores[rec.sku])
+    state.cross_encoder.escalation_threshold = 0.65
     state.anomaly_detector.evaluate_price_change.return_value.model_dump.return_value = {}
     state.supervisor.execute_reasoning_flow = AsyncMock(
         return_value=MagicMock(verdict="DIRECT_SUBSTITUTE", confidence=0.8)
