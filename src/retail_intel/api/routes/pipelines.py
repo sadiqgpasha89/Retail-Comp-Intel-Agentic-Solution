@@ -105,6 +105,7 @@ async def run_golden_benchmark_evaluation(request: Request):
             continue  # SKU absent from the active catalog -> scored as MISSING (a failure)
         live_decisions[sku] = {
             "verdict": result.get("verdict"),
+            "match_class": result.get("match_class"),
             "target_sku": result.get("target_internal_sku"),
         }
     return runner.evaluate_decisions(live_decisions)

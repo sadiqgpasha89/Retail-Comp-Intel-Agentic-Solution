@@ -9,6 +9,7 @@ from typing import Any, Callable, ContextManager, Dict, List, MutableMapping, Op
 from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
+from retail_intel.domain.match_classes import MatchClass
 
 logger = get_logger("hitl.review_queue")
 
@@ -32,6 +33,8 @@ class HITLTask(BaseModel):
     reviewed_at: Optional[float] = None
     override_sku: Optional[str] = None
     agentic_evidence: Dict[str, Any] = Field(default_factory=dict)
+    decision_id: Optional[str] = None  # the match decision under review
+    reviewer: Optional[str] = None
 
 
 class HITLDecision(BaseModel):
@@ -39,6 +42,7 @@ class HITLDecision(BaseModel):
     decision: str  # "APPROVE", "REJECT", "OVERRIDE"
     analyst_notes: str = ""
     override_target_sku: Optional[str] = None
+    match_class: Optional[MatchClass] = None  # the class the reviewer assigns
 
 
 class HITLReviewQueue:
@@ -75,6 +79,7 @@ class HITLReviewQueue:
         tau_score: float,
         escalation_reason: str,
         agentic_evidence: Optional[Dict[str, Any]] = None,
+        decision_id: Optional[str] = None,
     ) -> HITLTask:
         """Creates and enqueues a new ambiguous SKU match for human review."""
         # uuid4 is globally unique — eliminates the timestamp+length collision risk
@@ -87,6 +92,7 @@ class HITLReviewQueue:
             escalation_reason=escalation_reason,
             created_at=time.time(),
             agentic_evidence=agentic_evidence or {},
+            decision_id=decision_id,
         )
         self._tasks[task_id] = task
         logger.info(
@@ -133,6 +139,12 @@ class HITLReviewQueue:
             task_id=task.task_id,
             status=task.status.value,
         )
+        return task
+
+    def set_reviewer(self, task_id: str, reviewer: str) -> HITLTask:
+        task = self._tasks[task_id]
+        task.reviewer = reviewer
+        self._tasks[task_id] = task
         return task
 
     def get_queue_stats(self) -> Dict[str, Any]:

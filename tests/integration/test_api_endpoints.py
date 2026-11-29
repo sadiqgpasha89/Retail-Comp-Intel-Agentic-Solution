@@ -36,12 +36,13 @@ def test_intelligence_analyze_exact_match(test_client):
 
 @pytest.mark.integration
 def test_intelligence_analyze_agentic_flow(test_client):
-    res = test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "APX-COF-3PK-AMBIG"})
+    res = test_client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "ZEN-TV-65-OLED"})
     assert res.status_code == 200
     data = res.json()
     assert data["resolution_tier"] == "TIER_3_AGENTIC"
-    assert data["verdict"] == "EXACT_MATCH"
-    assert data["target_internal_sku"] == "INT-GROC-101"
+    assert data["verdict"] == "EQUIVALENT_PRIVATE_LABEL"
+    assert data["match_class"] == "PRIVATE_LABEL_EQUIVALENT"
+    assert data["target_internal_sku"] == "INT-EL-002"
     assert data["agentic_intelligence"] is not None
 
 

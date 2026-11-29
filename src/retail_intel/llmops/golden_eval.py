@@ -49,10 +49,15 @@ class GoldenBenchmarkRunner:
             if decision:
                 actual_match_type = decision.get("verdict") or decision.get("match_type")
                 actual_target = decision.get("target_sku") or decision.get("internal_sku")
+                actual_class = decision.get("match_class")
                 expected_type = b["expected_match_type"]
                 expected_target = b["expected_target_sku"]
 
-                type_match = actual_match_type == expected_type
+                # The match class is the contract. The legacy verdict is compared only for older callers.
+                if actual_class and b.get("expected_match_class"):
+                    type_match = actual_class == b["expected_match_class"]
+                else:
+                    type_match = actual_match_type == expected_type
                 target_match = (expected_target is None and actual_target is None) or (actual_target == expected_target)
 
                 if type_match and target_match:
@@ -67,6 +72,8 @@ class GoldenBenchmarkRunner:
                 "competitor_sku": comp_sku,
                 "challenge_class": c_class,
                 "expected": b["expected_match_type"],
+                "expected_class": b.get("expected_match_class"),
+                "actual_class": decision.get("match_class") if decision else None,
                 "actual": decision.get("verdict") if decision else "MISSING",
                 "expected_target": b["expected_target_sku"],
                 "actual_target": (decision.get("target_sku") or decision.get("internal_sku")) if decision else None,

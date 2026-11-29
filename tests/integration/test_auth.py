@@ -31,6 +31,7 @@ ROUTES = {
     ("get", "/api/v1/graph/subgraph"): ANY,
     ("post", "/api/v1/intelligence/analyze"): ANALYSTS,
     ("get", "/api/v1/intelligence/stream"): ANALYSTS,
+    ("get", "/api/v1/intelligence/decisions/{decision_id}"): ANY,
     ("get", "/api/v1/hitl/queue"): ANY,
     ("post", "/api/v1/hitl/decision"): ANALYSTS,
     ("post", "/api/v1/hitl/resolve/{task_id}"): ANALYSTS,
@@ -63,7 +64,7 @@ ROUTES = {
 
 
 def _call(client, method, path, headers=None):
-    url = path.replace("{task_id}", "x").replace("{rec_id}", "x").replace("{source_id}", "x")
+    url = path.replace("{task_id}", "x").replace("{rec_id}", "x").replace("{source_id}", "x").replace("{decision_id}", "x")
     body = {"json": {}} if method in ("post", "put") else {}
     return client.request(method.upper(), url, headers=headers, **body)
 

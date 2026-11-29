@@ -26,7 +26,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | CSV/JSON listing import with reject/quarantine and retained evidence | **Implemented and tested** |
 | Promotion-adjusted effective price (Decimal, itemised, conditions explicit) | Implemented as a tested library; not yet driving the live pipeline |
 | Availability states (unknown ≠ out of stock), phantom-inventory hypothesis, price signals, assortment gaps | Implemented as tested libraries; not yet exposed in the UI/API |
-| Eight explicit match classes with a hard-conflict guard | Implemented as a tested library; live pipeline still returns legacy verdicts |
+| Eight explicit match classes with a hard-conflict guard and stored match decisions | **Implemented and tested** on `/intelligence/analyze`; fact extraction is rule-based |
 | Live collection from real sources, scheduler, workers | **Missing** |
 | OIDC token authentication, role checks on every API route, separate data per tenant | **Implemented and tested** with locally signed tokens; not tried against a real identity provider. The dashboard has no login screen |
 | Alerts, reports, natural-language assistant | **Missing** |
@@ -37,7 +37,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | Check | Result |
 |---|---|
 | Unit tests (`tests/unit`, including 71 domain tests and 8 route-handler tests) | **101 passed** |
-| Golden benchmark, live pipeline, 8 synthetic cases | **5 / 8 (62.5%)** with the thresholds enforced. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `EQUIVALENT_PRIVATE_LABEL`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (score 0.40 to 0.65, sent to review). The scorer is a heuristic and is not calibrated |
+| Golden benchmark, live pipeline, 8 synthetic cases, compared by match class | **5 / 8 (62.5%)**. Misses: `ZEN-TV-65-OLED` (expected `DIRECT_SUBSTITUTE`, got `PRIVATE_LABEL_EQUIVALENT`), `NOV-CHAIR-ERGOPRO` (score below 0.40) and `ACT-RUN-AERO10` (sent to review). The scorer is a heuristic and is not calibrated |
 | HTTP integration, edge-case and performance suites | Updated but **not executed in the build environment** (no network, no real FastAPI install). Run `make test` with dependencies installed |
 
 An earlier version of this repository reported 100% benchmark accuracy by scoring scripted answers, and displayed hard-coded latency and quality figures as live telemetry. Both were removed; metrics now report only what is measured.
@@ -157,7 +157,7 @@ docker/  configs/  scripts/  tests/  docs/  diagrams/
 
 ## Known gaps and roadmap
 
-The prioritised backlog (auth, persisted source registry, collection workers and a first real adapter, alerts, reports, trained matching models and a larger labelled benchmark, wiring the new match classes and pricing library into the live pipeline, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
+The prioritised backlog (auth, persisted source registry, collection workers and a first real adapter, alerts, reports, trained matching models and a larger labelled benchmark, wiring the pricing library into the live pipeline, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
 
 ## License
 

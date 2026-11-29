@@ -3,25 +3,104 @@
 import json
 import math
 import time
-from typing import Any, Dict, Optional
+import uuid
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from retail_intel.core.logging import get_logger
-from retail_intel.api.auth import can_analyze
+from retail_intel.api.auth import can_analyze, can_read
 from retail_intel.api.dependencies import get_app_state
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.datascience.tier1_rules.deterministic_engine import RuleResolution
 from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
 from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
+from retail_intel.domain.match_classes import (
+    LEGACY_VERDICT_TO_CLASS, MatchClass, MatchDecision, MatchEvidence, MatchTier,
+    guard_auto_match, listing_conflicts,
+)
 
 logger = get_logger("api.routes.intelligence")
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
 
 # Findings about the competitor listing itself. The route reports them even when the match score is low.
 WARNING_VERDICTS = ("UNFULFILLED_PHANTOM", "CONTRADICTORY_LISTING")
+
+
+# Versions of what produced a decision. Change one when the behaviour of that tier changes.
+MODEL_VERSIONS = {
+    MatchTier.DETERMINISTIC: "rules-v1",
+    MatchTier.CLASSICAL_ML: "heuristic-cross-encoder-v1",
+    MatchTier.AGENTIC: "simulated-agents-v1",
+}
+
+
+def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candidate=None, proposed: Optional[str] = None,
+              features: Optional[Dict[str, float]] = None, needs_review: bool = False,
+              agentic_evidence: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], bool]:
+    """The one exit of the analysis: maps the verdict to a match class, applies the hard-conflict guard,
+    stores the decision and queues each NEEDS_REVIEW result. Returns the response and whether it was queued."""
+    verdict = response["verdict"]
+    # A verdict without a class (phantom stock) or an unknown verdict is never an accepted match.
+    match_class = LEGACY_VERDICT_TO_CLASS.get(verdict) or MatchClass.NEEDS_REVIEW
+    proposed_class = LEGACY_VERDICT_TO_CLASS.get(proposed or verdict)
+    if needs_review:
+        match_class = MatchClass.NEEDS_REVIEW
+
+    conflicts = []
+    if candidate is not None and match_class != MatchClass.NO_MATCH:
+        conflicts = listing_conflicts(candidate.raw_payload_ref or {}, comp_rec.raw_payload_ref or {})
+        guarded = guard_auto_match(match_class, conflicts)
+        if guarded != match_class:
+            match_class = guarded
+            response["verdict"] = "NEEDS_REVIEW"  # older clients must not read a blocked result as a match
+            response["reasoning"] = "Hard conflicts block an automatic match: " + "; ".join(
+                f"{c.field} ({c.ours} / {c.theirs})" for c in conflicts)
+
+    matched = candidate is not None and match_class != MatchClass.NO_MATCH
+    decision = MatchDecision(
+        decision_id=f"md_{uuid.uuid4().hex}",
+        competitor_listing_id=comp_rec.sku,
+        internal_sku=candidate.sku if matched else None,
+        match_class=match_class,
+        proposed_class=proposed_class,
+        tier=tier,
+        confidence=min(1.0, max(0.0, response["confidence"])),
+        feature_scores=features or {},
+        evidence=[MatchEvidence(kind="reasoning", detail=response["reasoning"])],
+        conflicts=conflicts,
+        model_version=MODEL_VERSIONS[tier],
+    )
+    listings = {"competitor_listing": comp_rec.raw_payload_ref}
+    if candidate is not None:
+        listings["internal_product"] = candidate.raw_payload_ref
+    queued = match_class == MatchClass.NEEDS_REVIEW and candidate is not None
+    with state.observations.transaction():  # never a NEEDS_REVIEW record without its review task
+        state.record_match_decision(decision, listings)
+        if queued:
+            response["resolution_tier"] = "ESCALATED_HITL"
+            state.hitl_queue.enqueue_task(
+                competitor_sku=comp_rec.sku,
+                internal_sku_candidate=candidate.sku,
+                tau_score=response["confidence"],
+                escalation_reason=response["reasoning"],
+                agentic_evidence=agentic_evidence,
+                decision_id=decision.decision_id,
+            )
+    response["match_class"] = match_class.value
+    response["match_decision"] = decision.model_dump(mode="json")
+    return response, queued
+
+
+@router.get("/decisions/{decision_id}", response_model=MatchDecision, dependencies=[Depends(can_read)])
+async def get_match_decision(decision_id: str, request: Request):
+    """One stored match decision, with its reviewer override history."""
+    decision = get_app_state(request).match_decisions.get(decision_id)
+    if decision is None:
+        raise HTTPException(status_code=404, detail=f"Unknown match decision '{decision_id}'")
+    return decision
 
 
 @router.post("/analyze", dependencies=[Depends(can_analyze)])
@@ -65,8 +144,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         )
 
         duration = round((time.time() - t0) * 1000, 2)
-        state.metrics_engine.record_analysis(verdict=rule_res.verdict or "RESOLVED", duration_ms=duration)
-        return {
+        response = {
             "competitor_sku": comp_rec.sku,
             "resolution_tier": "TIER_1_DETERMINISTIC",
             "verdict": rule_res.verdict or "RESOLVED",
@@ -81,6 +159,10 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": [],
         }
+        response, queued = _finalize(state, comp_rec, response, MatchTier.DETERMINISTIC, candidate=target_rec)
+        state.metrics_engine.record_analysis(
+            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
+        return response
 
     # 3. TIER 2: Classical ML (Bi-Encoder + Cross-Encoder)
     candidates = state.bi_encoder.retrieve_candidates(comp_rec, top_k=req.top_k_candidates)
@@ -99,7 +181,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
 
     if not top_candidate:
         duration = round((time.time() - t0) * 1000, 2)
-        return {
+        response = {
             "competitor_sku": comp_rec.sku,
             "resolution_tier": "TIER_2_CLASSICAL_ML",
             "verdict": "NO_INTERNAL_EQUIVALENT",
@@ -115,8 +197,10 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": [],
         }
+        return _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML)[0]
 
     best_internal, best_score = top_candidate
+    features = {"tau": best_score.score, **best_score.feature_compatibility}
 
     # Anomaly detection using REAL internal product data — fixed hardcoded values bug
     internal_raw = best_internal.raw_payload_ref or {}
@@ -130,8 +214,7 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
     # Tier 2 auto-commit (tau >= 0.92)
     if best_score.decision == DecisionSplit.AUTO_COMMIT and not req.force_agentic:
         duration = round((time.time() - t0) * 1000, 2)
-        state.metrics_engine.record_analysis(verdict="DIRECT_SUBSTITUTE", duration_ms=duration)
-        return {
+        response = {
             "competitor_sku": comp_rec.sku,
             "resolution_tier": "TIER_2_CLASSICAL_ML",
             "verdict": "DIRECT_SUBSTITUTE",
@@ -146,6 +229,11 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             "agentic_intelligence": None,
             "ml_candidates": scored_candidates,
         }
+        response, queued = _finalize(state, comp_rec, response, MatchTier.CLASSICAL_ML, candidate=best_internal,
+                                     features=features)
+        state.metrics_engine.record_analysis(
+            verdict=response["verdict"], was_hitl_escalated=queued, duration_ms=duration)
+        return response
 
     # 4. TIER 3: Multi-Agent AI. Below the escalation threshold the agents can only raise a warning.
     intelligence: ComprehensiveAgentIntelligence = await state.supervisor.execute_reasoning_flow(
@@ -175,37 +263,15 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
             )
     no_match = verdict == "NO_INTERNAL_EQUIVALENT"
 
-    # 6. HITL escalation for borderline, contradictory or low-confidence outcomes
-    escalated_hitl = not no_match and (
+    # 6. Borderline, contradictory, warning or low-confidence outcomes need a human
+    needs_review = not no_match and (
         below_threshold
-        or verdict == "CONTRADICTORY_LISTING"
+        or verdict in WARNING_VERDICTS
         or intelligence.confidence < state.cross_encoder.escalation_threshold
     )
-    if escalated_hitl:
-        state.hitl_queue.enqueue_task(
-            competitor_sku=comp_rec.sku,
-            internal_sku_candidate=best_internal.sku,
-            tau_score=intelligence.confidence,
-            escalation_reason=reasoning,
-            agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
-        )
-
-    state.metrics_engine.record_analysis(
-        verdict=verdict,
-        was_agentic=True,
-        was_hitl_escalated=escalated_hitl,
-        plan_optimality=intelligence.plan_optimality_ratio,
-        gross_margin_protected=0.0 if below_threshold else intelligence.strategy.gross_margin_protected_usd,
-        reflection_applied=intelligence.resolution.reflection_applied,
-        tool_success=len(intelligence.resolution.tools_executed),
-        duration_ms=duration,
-    )
-
-    return {
+    response = {
         "competitor_sku": comp_rec.sku,
-        "resolution_tier": (
-            "ESCALATED_HITL" if escalated_hitl else "TIER_2_CLASSICAL_ML" if no_match else "TIER_3_AGENTIC"
-        ),
+        "resolution_tier": "TIER_2_CLASSICAL_ML" if no_match else "TIER_3_AGENTIC",
         "verdict": verdict,
         "confidence": intelligence.confidence,
         "target_internal_sku": None if no_match else best_internal.sku,
@@ -218,6 +284,24 @@ async def analyze_competitor_sku(req: IntelligenceRequest, request: Request):
         "agentic_intelligence": None if no_match else intelligence.model_dump(),
         "ml_candidates": scored_candidates,
     }
+    response, queued = _finalize(
+        state, comp_rec, response, MatchTier.AGENTIC, candidate=None if no_match else best_internal,
+        proposed=intelligence.verdict, features=features, needs_review=needs_review,
+        agentic_evidence=intelligence.model_dump(exclude={"execution_trace"}),
+    )
+    accepted = not no_match and response["match_class"] != MatchClass.NEEDS_REVIEW.value
+
+    state.metrics_engine.record_analysis(
+        verdict=response["verdict"],
+        was_agentic=True,
+        was_hitl_escalated=queued,
+        plan_optimality=intelligence.plan_optimality_ratio,
+        gross_margin_protected=intelligence.strategy.gross_margin_protected_usd if accepted else 0.0,
+        reflection_applied=intelligence.resolution.reflection_applied,
+        tool_success=len(intelligence.resolution.tools_executed),
+        duration_ms=duration,
+    )
+    return response
 
 
 @router.get("/stream", dependencies=[Depends(can_analyze)])

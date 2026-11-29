@@ -50,7 +50,7 @@ async def _analyze(scores):
     state.cross_encoder.escalation_threshold = 0.65
     state.anomaly_detector.evaluate_price_change.return_value.model_dump.return_value = {}
     state.supervisor.execute_reasoning_flow = AsyncMock(
-        return_value=MagicMock(verdict="DIRECT_SUBSTITUTE", confidence=0.8)
+        return_value=MagicMock(verdict="DIRECT_SUBSTITUTE", confidence=0.8, reasoning_summary="agent summary")
     )
     request = SimpleNamespace(state=SimpleNamespace(app_state=state))
     result = await analyze_competitor_sku(IntelligenceRequest(competitor_sku="C-1"), request)

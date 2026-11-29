@@ -47,6 +47,7 @@ from retail_intel.api.routes.chaos import router as chaos_router
 from retail_intel.api.routes.governance import router as governance_router
 from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
+from retail_intel.domain.match_classes import MatchDecision, MatchEvidence
 from retail_intel.domain.recommendations import PolicyConfig, PolicyEngine, RecommendationWorkflow
 from retail_intel.domain.sources import CompetitorSource, SourceRegistry
 from retail_intel.domain.store import ObservationStore, is_ephemeral
@@ -120,6 +121,7 @@ class ApplicationState:
         self.source_registry = SourceRegistry(self.observations.documents("source", CompetitorSource))
         self.hitl_queue = HITLReviewQueue(
             self.observations.documents("hitl_task", HITLTask), self.observations.transaction)
+        self.match_decisions = self.observations.documents("match_decision", MatchDecision)
         self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
         self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
         self.catalog_version: Optional[str] = None             # version that the caches were built from
@@ -134,6 +136,17 @@ class ApplicationState:
             writes_enabled=settings.writes_enabled,
         )
 
+
+    def record_match_decision(self, decision: MatchDecision, listings: Dict[str, Dict[str, Any]]) -> None:
+        """Stores a decision with the source records that it used, and audits it, in one transaction."""
+        with self.observations.transaction():
+            for kind, payload in listings.items():
+                uri, _ = self.observations.put_evidence(payload)
+                decision.evidence.append(MatchEvidence(kind=kind, detail="Source record", reference=uri))
+            self.match_decisions[decision.decision_id] = decision
+            self.audit_log.record("pipeline", "match_decision", "match_decision", decision.decision_id, {
+                "listing": decision.competitor_listing_id, "class": decision.match_class.value,
+            })
 
     def publish_catalog(self, internal: List[Dict[str, Any]], competitor: List[Dict[str, Any]],
                         build_graph: bool = False) -> int:

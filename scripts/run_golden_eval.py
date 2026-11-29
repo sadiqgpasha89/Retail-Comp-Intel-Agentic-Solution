@@ -43,8 +43,8 @@ def main():
           f"({report.passed_count}/{report.total_benchmarks})")
     for row in report.detailed_results:
         if not row["passed"]:
-            print(f"  MISS {row['competitor_sku']}: expected {row['expected']} -> "
-                  f"{row['expected_target']}, got {row['actual']} -> {row['actual_target']}")
+            print(f"  MISS {row['competitor_sku']}: expected {row['expected_class']} -> "
+                  f"{row['expected_target']}, got {row['actual_class']} -> {row['actual_target']}")
     sys.exit(0 if report.failed_count == 0 else 2)
 
 
@@ -67,6 +67,7 @@ async def _run_live(runner, benchmarks):
             continue
         decisions[b["competitor_sku"]] = {
             "verdict": res.get("verdict"),
+            "match_class": res.get("match_class"),
             "target_sku": res.get("target_internal_sku"),
         }
     return runner.evaluate_decisions(decisions)
