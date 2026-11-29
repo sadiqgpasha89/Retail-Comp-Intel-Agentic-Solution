@@ -145,12 +145,23 @@ These components predate the domain layer and are **demo-grade**:
 |---|---|
 | Bi-encoder / feature store | Hash-seeded deterministic embeddings (`hashlib`) in an in-process index; not a trained model |
 | Cross-encoder | Weighted heuristic (token Jaccard plus attribute features) |
-| Agents / LLM | Simulated reasoning; real provider path is configuration only |
+| Agents / LLM | Rule-based agents. Optional Gemini second opinion in the matcher (`agents/llm_arbiter.py`), tested with a fake provider |
 | `RecommendationEngine` | Rules over synthetic catalogues; dollar impacts use assumed volumes |
 | Knowledge graph | NetworkX; edges lack stored evidence |
 | Stream broker | In-process queue with retry and DLQ |
 
 The strategy agent's volume assumptions are named constants (`ASSUMED_UNITS_PHANTOM/UNDERCUT/ROUTINE`).
+
+### The model step
+
+Only the matcher calls a model, and only for a score from the escalation threshold upward. The promotion, strategy and reflection agents are rules.
+
+- **Prompt:** `PromptRegistry.MATCHER_ARBITER_PROMPT`, version `MATCHER_PROMPT_VERSION`. Listing text is wrapped as untrusted data, at most 3000 characters per listing. Cost and inventory fields are not sent.
+- **Response:** `MatcherProposal` (`verdict`, `confidence`, `reasoning`), no other keys.
+- **Authority:** the model can confirm the rule-based match type, or make it `DIRECT_SUBSTITUTE` or `CONTRADICTORY_LISTING`. Confidence is the lower of the score and the model value. Thresholds, the hard-conflict guard and human review apply afterwards.
+- **Fallback:** the rule result, with `llm.status` = `skipped_below_threshold`, `skipped_rule_contradiction`, `blocked_suspicious_content`, `budget_exhausted`, `timeout`, `provider_error`, `malformed_output` or `unsupported_proposal`.
+- **Reporting:** each analysis returns `answer_source` (`model` or `rules`) and, for the agent tier, `llm`. The match decision records the model and prompt version. Metrics count used answers and fallbacks. `/stream` and `/orchestrate` also run the matcher, with their fixed score, so they can call the model.
+- **Limits:** the call budget is in memory. A timed-out request can continue in its thread until the client timeout. Token use and cost are not measured. The scan for hostile text is a heuristic.
 
 ## 6. Observability and metrics
 
@@ -179,7 +190,8 @@ All settings come from environment variables or `.env` (see `.env.example`).
 | `WRITES_ENABLED` | `false` | Necessary but not sufficient for downstream writes |
 | `MIN_GROSS_MARGIN_PCT` | 10 | Policy floor, percent of price |
 | `MAX_PRICE_CHANGE_PCT` | 30 | Policy bound on one proposed change |
-| `GEMINI_API_KEY`, `VERTEX_*` | empty | Blank uses the simulated provider |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | empty | No key: no model calls. A key without a model name stops the startup |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_ATTEMPTS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_MAX_CALLS_PER_HOUR` | 10, 2, 512, 100 | Bounds per attempt, per analysis, per answer, and per tenant and process |
 | `ALLOWED_ORIGINS` | localhost | CORS allow-list |
 
 ## 8. Build, run, test
@@ -243,4 +255,4 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 ## 12. Known limitations
 
-See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data and simulated models; no live collection, scheduler, auth, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.
+See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no live collection, scheduler, auth, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.

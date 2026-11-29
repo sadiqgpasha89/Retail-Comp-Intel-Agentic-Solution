@@ -17,6 +17,13 @@ ISSUER = "https://idp.example.test/"
 AUDIENCE = "retail-intel"
 
 
+@pytest.fixture(autouse=True)
+def no_real_model(request, monkeypatch):
+    """A key in the developer's environment must not make ordinary tests call (and pay for) a real model."""
+    if "live_model" not in request.keywords:
+        monkeypatch.setattr(settings, "gemini_api_key", None)
+
+
 @pytest.fixture(scope="session")
 def base_data_dir():
     return Path(__file__).resolve().parent.parent / "data"

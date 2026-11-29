@@ -81,9 +81,11 @@ class AppSettings(BaseSettings):
 
     # LLM & Agentic AI Settings
     gemini_api_key: Optional[str] = None
-    vertex_project_id: Optional[str] = None
-    vertex_location: str = "us-central1"
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = ""                # required with a key; no default, because model names are retired
+    llm_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    llm_max_attempts: int = Field(default=2, ge=1, le=5)
+    llm_max_output_tokens: int = Field(default=512, ge=64, le=8192)
+    llm_max_calls_per_hour: int = Field(default=100, ge=0)    # per tenant and server process
     agent_max_iterations: int = 6
     agent_step_budget: int = 10
 

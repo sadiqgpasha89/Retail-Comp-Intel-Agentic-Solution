@@ -13,7 +13,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 **Verification basis.** Counts below were produced in a sandbox without network access (see [Test evidence](#test-evidence)). The HTTP-level integration tests and the real `fastapi` / `structlog` / `pydantic-settings` packages could **not** be exercised there, so API behaviour is verified at route-handler level only.
 
-**Data caveat.** All catalogue and competitor data in `data/` is synthetic. The LLM layer is simulated unless a provider is configured. Nothing is scraped.
+**Data caveat.** All catalogue and competitor data in `data/` is synthetic. The agents are rule-based; a model is used only when a Gemini key is configured. Nothing is scraped.
 
 ---
 
@@ -49,7 +49,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 |---|---|---|---|
 | Tier 1 deterministic (GTIN checksum, exact keys, hard rules) | implemented | `datascience/tier1_rules/deterministic_engine.py`; `validate_gtin_checksum`; `test_deterministic_rules.py` | |
 | Tier 2 ML: candidate retrieval + pair scoring | mocked | `tier2_ml/bi_encoder.py`, `cross_encoder.py`, `feature_store.py` | Deterministic hashed embeddings and a heuristic scorer, not trained models. No BM25 lexical retrieval (B-08). Thresholds 0.92/0.65/0.40 are universal, not calibrated per category. The live route enforces them: no match is accepted below 0.65 (`tests/unit/test_routing_policy.py`) |
-| Tier 3 agentic arbitration | mocked | `agents/*`; LLM provider is simulated | Real provider path is configuration only; untested against a live model |
+| Tier 3 agentic arbitration | partial | `agents/*` rules; `agents/llm_arbiter.py`, `tests/unit/test_llm_arbiter.py` | One bounded model step in the matcher, tested with a fake provider. The live test (`tests/integration/test_gemini_live.py`) has not been run |
 | Tier 4 human review queue | partial | `hitl/review_queue.py`, `/api/v1/hitl/*`; `test_hitl_and_pipelines.py` | Stored in the database; no reviewer identity; no demo seeding any more |
 | 8 explicit match classes | partial | `/intelligence/analyze` returns `match_class`; `tests/integration/test_match_decisions.py` | The pipeline proposes five classes. `EQUIVALENT_VARIANT`, `COMPLEMENTARY_PRODUCT` and `RELATED_PRODUCT` come only from a reviewer. `/stream`, `/orchestrate` and the recommendation engine do not use the classes |
 | Hard-conflict guard (pack size, model, capacity, generation, bundle) | implemented | `listing_conflicts`, `guard_auto_match` on each analysis | Rule-based extraction from titles and structured fields; unstated or unusually worded facts are not detected |
@@ -128,9 +128,9 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Component | Status | Evidence |
 |---|---|---|
 | Supervisor with typed state, step budget | partial | `agents/supervisor.py`, `agent_step_budget`, `agent_max_iterations`; no cancellation or time/cost budget |
-| Matcher / Promo / Strategy / Reflection | mocked | `agents/*` with simulated LLM |
+| Matcher / Promo / Strategy / Reflection | partial | `agents/*` | Deterministic rules; only the matcher can take a model proposal |
 | Source/discovery worker, Availability verifier, Market-signal agent, Reporting assistant | missing as agents | Availability and signal logic exist as deterministic library code |
-| Prompt-injection resistance | partial | `domain/safety.py` scan/quarantine/`wrap_for_llm`; **only the importer calls it** (suspicious rows quarantined). The agents do not yet wrap source text or call the scanner (B-18) |
+| Prompt-injection resistance | partial | `domain/safety.py`; used by the importer and by the matcher model step | Heuristic scan; other agent inputs are rules only (B-18) |
 | Decision policy: recommendations only by default | implemented | See 2.8 |
 
 ## 4. Workflow and 5. Data/storage
