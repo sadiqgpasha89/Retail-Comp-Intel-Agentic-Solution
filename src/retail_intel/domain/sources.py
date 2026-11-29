@@ -194,6 +194,8 @@ class SourceHealth(BaseModel):
 # ---- CSV / JSON import ----------------------------------------------------------------------------------------------
 
 REQUIRED = ("competitor_sku", "title", "price", "currency")
+# The agent tools refuse any other identifier, so a listing with one could be stored but never analyzed.
+IDENTIFIER_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
 
 
 class RejectedRow(BaseModel):
@@ -263,6 +265,12 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
         if missing:
             res.rejected.append(RejectedRow(row=i, reason=f"missing required: {', '.join(missing)}"))
             continue
+        listing_id = str(row["competitor_sku"]).strip()
+        if not re.fullmatch(IDENTIFIER_PATTERN, listing_id):
+            res.rejected.append(RejectedRow(row=i, reason=(
+                "competitor_sku must start with a letter or digit, contain only letters, digits, '.', '_' or '-', "
+                "and be at most 128 characters")))
+            continue
         try:
             price = _dec(row["price"])
             list_price = _dec(row.get("list_price")) or price
@@ -291,7 +299,6 @@ def import_listings(content: bytes, fmt: str, source: CompetitorSource, *, tenan
         gtin = str(row.get("gtin", "")).strip()
         if gtin and not validate_gtin_checksum(gtin):
             flags.append(QualityFlag.UNVERIFIED_GTIN)
-        listing_id = str(row["competitor_sku"]).strip()
         region = str(row.get("region") or source.region)
         pv = price_values(list_price=list_price, sale_price=price if price < list_price else None, shipping_fee=ship,
                           pack_size=pack, tax_treatment=tax, tax_rate=tax_rate, free_shipping_threshold=free_ship)

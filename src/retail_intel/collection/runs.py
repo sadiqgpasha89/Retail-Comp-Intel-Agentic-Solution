@@ -56,6 +56,7 @@ class CollectionRun(BaseModel):
     observations_stored: int = 0
     observations_duplicate: int = 0
     rows_rejected: int = 0
+    rejections: List[str] = Field(default_factory=list)  # why rows were rejected (the first 200)
     rows_quarantined: int = 0
     listings_added: int = 0
     listings_updated: int = 0
@@ -293,6 +294,8 @@ class CollectionService:
             run.observations_stored += stored
             run.observations_duplicate += len(result.observations) - stored
             run.rows_rejected += len(result.rejected)
+            run.rejections = (run.rejections + [
+                f"page {run.pages} row {r.row}: {r.reason}"[:300] for r in result.rejected])[:200]
             run.rows_quarantined += len(result.quarantined_rows)
             run.listings_added += report.added
             run.listings_updated += report.updated

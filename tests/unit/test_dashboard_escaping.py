@@ -182,6 +182,13 @@ def test_no_inline_event_handlers_in_generated_markup():
     assert not found, f"inline handlers in templates at lines {found}"
 
 
+def test_a_failed_analysis_is_shown_to_the_user():
+    body = SOURCE[SOURCE.index("async function analyzeSingleSku("):]
+    body = body[:body.index("\n}")]
+    assert "if (!res.ok) return" not in body
+    assert "renderAnalysisError(sku, err.message)" in body
+
+
 def test_escape_helper_covers_html_metacharacters():
     body = SOURCE[SOURCE.index("function escapeHtml("):]
     body = body[:body.index("\n}")]

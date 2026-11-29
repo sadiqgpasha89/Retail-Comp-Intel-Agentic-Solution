@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from retail_intel.domain.observations import canonical_json
-from retail_intel.domain.sources import validate_gtin_checksum
+from retail_intel.domain.sources import IDENTIFIER_PATTERN, validate_gtin_checksum
 
 MAX_PRODUCTS = 5000
 
@@ -13,7 +13,7 @@ MAX_PRODUCTS = 5000
 class InternalProduct(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    sku: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+    sku: str = Field(pattern=IDENTIFIER_PATTERN)
     title: str = Field(min_length=1, max_length=500)
     brand: str = Field(min_length=1, max_length=200)
     current_price: float = Field(gt=0, le=1_000_000_000)

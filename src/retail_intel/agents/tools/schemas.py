@@ -7,6 +7,7 @@ from typing_extensions import Annotated
 
 from retail_intel.core.config import settings
 from retail_intel.domain.safety import is_approved_url
+from retail_intel.domain.sources import IDENTIFIER_PATTERN
 
 
 def _approved(url: str) -> str:
@@ -16,7 +17,7 @@ def _approved(url: str) -> str:
 
 
 Url = Annotated[str, Field(max_length=2048), AfterValidator(_approved)]
-Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+Identifier = Annotated[str, Field(pattern=IDENTIFIER_PATTERN)]
 Text = Annotated[str, Field(max_length=4000)]
 Label = Annotated[str, Field(max_length=40)]
 Money = Annotated[float, Field(ge=0, le=1_000_000_000, allow_inf_nan=False)]
