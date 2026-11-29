@@ -36,6 +36,9 @@ run: ## Run two workers that share one database file
 	OBSERVATION_DB_PATH=$${OBSERVATION_DB_PATH:-./data/runtime.sqlite3} PYTHONPATH=src $(UVICORN) retail_intel.api.main:app \
 		--host 0.0.0.0 --port 8000 --workers 2
 
+worker: ## Run the collection worker against the same database as `make run`
+	OBSERVATION_DB_PATH=$${OBSERVATION_DB_PATH:-./data/runtime.sqlite3} PYTHONPATH=src $(PYTHON) scripts/run_worker.py
+
 # ─── Testing ─────────────────────────────────────────────────────────────────
 
 test: ## Run full test suite

@@ -163,6 +163,19 @@ Only the matcher calls a model, and only for a score from the escalation thresho
 - **Reporting:** each analysis returns `answer_source` (`model` or `rules`) and, for the agent tier, `llm`. The match decision records the model and prompt version. Metrics count used answers and fallbacks. `/stream` and `/orchestrate` also run the matcher, with their fixed score, so they can call the model.
 - **Limits:** the call budget is in memory. A timed-out request can continue in its thread until the client timeout. Token use and cost are not measured. The scan for hostile text is a heuristic.
 
+### Collection
+
+`scripts/run_worker.py` (`make worker`) queues scheduled runs and processes due runs for each tenant. The API only queues runs. Both use the same database file, on one machine.
+
+- **Run states:** `QUEUED`, `RUNNING`, `WAITING` (backoff or rate limit), `SUCCEEDED`, `DEAD_LETTER`, `CANCELLED`. A source has at most one active run. A worker holds a lease; another worker takes over an expired one, and the old worker can no longer write.
+- **Retry:** network errors, time limits, HTTP 429 and 5xx wait `COLLECTION_BACKOFF_SECONDS` times 1, 2, 4 (or `Retry-After` if longer) and resume at the failed page. After `COLLECTION_MAX_ATTEMPTS`, or at once for other errors, the run is dead-lettered. `POST /collection/runs/{id}/retry` starts a new run.
+- **Permission:** the compliance gate runs when a run is queued, before each request and before each page is saved. The rate limit of the source is a 60-second window shared by workers.
+- **Schedule:** `schedule_cron` has five fields in UTC. Missed times give one run.
+- **Adapter:** `PARTNER_FEED` sources only. `GET <url>?limit=&cursor=&updated_since=` with a bearer token returns `{"schema_version": "1", "listings": [...], "next_cursor", "watermark"}`. Listing fields are those of the file import. HTTPS, a host in `FEED_ALLOWED_HOSTS` with public addresses, no redirects, 5 MB per page. The watermark moves only after a complete run.
+- **To analysis:** usable observations from a run or a file import update the competitor catalog that `/analyze` reads. Quarantined rows, currencies other than USD, and listing IDs of another competitor are left out (the last two are reported).
+- **Product master:** `POST /catalog/internal/import` (admin) validates all rows, reports created, updated, unchanged and removed products, and changes nothing unless `dry_run` is `false`.
+- **Limits:** a listing that leaves a feed stays in the catalog. The dataset pipelines replace the whole catalog. The address check does not pin the connection to the checked address. A slow feed can hold a run up to the time limit of each read. Shipping fees and offers are stored but not part of the compared price. Run records have no cleanup.
+
 ## 6. Observability and metrics
 
 - Correlation ID header on every response.
@@ -241,7 +254,7 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 |---|---|---|
 | Instructions, role changes, prompt requests, tool-call markup, hidden HTML or Unicode | `agents/boundary.prepare` scans each string and key before an agent reads it. A flagged listing or product goes to human review, and no model sees it | The scan is a list of English patterns. New wording or another language can pass |
 | Oversized content | Strings are cut to 4000 characters; mappings and lists to 100 entries and 5 levels; both are flagged | The API accepts large request bodies before this step |
-| Malicious or unapproved URL | Only site-relative paths and `https` on `TOOL_ALLOWED_DOMAINS`, without credentials or another port. Others are removed and flagged | No network fetch exists. A real adapter must also check resolved addresses and redirects |
+| Malicious or unapproved URL | Only site-relative paths and `https` on `TOOL_ALLOWED_DOMAINS`, without credentials or another port. Others are removed and flagged | Listing URLs are not fetched. The feed adapter has its own host allow-list and address check |
 | Unknown tool or bad arguments | Allow-list with strict schemas (`agents/tools/schemas.py`): no extra keys, no type coercion, ranges. A refused call runs nothing | |
 | An agent using a tool it does not need | Each agent has its own tool set | The check trusts the agent name in application code |
 | Model text that tries to act | The model has no tool access. Its answer has three fields and cannot strengthen a match. All tools only read or calculate | |
@@ -260,7 +273,7 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 | To add | Implement | Wire into |
 |---|---|---|
-| A source adapter | Fetch function returning rows; call `ComplianceGate`, `TokenBucket`, `retry_with_backoff`; produce `Observation`s via `new_observation` | A worker (B-03) that appends to `ObservationStore` and updates `SourceHealth` |
+| A source adapter | A class like `PartnerFeedAdapter.fetch` returning pages | `collection/runs.py`, which applies the gate, rate limit, retries and storage |
 | A write integration | Class with `apply(rec, idempotency_key)` | Pass as `integration=` when constructing `RecommendationWorkflow` and set `WRITES_ENABLED=true`; add idempotent downstream handling and limits first |
 | A policy rule | Extend `PolicyEngine.check` and its tests | Automatically enforced at approval |
 | Real storage | Implement the sink/store protocols over Postgres/BigQuery/object storage | `ApplicationState` construction |
@@ -268,4 +281,4 @@ Unit tests that exercise `ApplicationState` need `fastapi`, `pydantic-settings` 
 
 ## 12. Known limitations
 
-See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no live collection, scheduler, auth, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.
+See the [capability matrix](CAPABILITY_MATRIX.md). In short: demo data, rule-based agents and heuristic models; no proven live source, alerts or reports; domain pricing/availability/signals are tested libraries not yet driving the live pipeline; deployment unvalidated; integration tests unexecuted here.

@@ -22,12 +22,12 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
 | Competitor/source registry (merchant, domain, region, currency, channel, type, priority, schedule) | partial | `domain/sources.py` `CompetitorSource`, `SourceRegistry`; `PUT/GET /api/v1/sources`; `tests/unit/domain/test_sources_and_safety.py` | In-memory only; not persisted across restarts (B-02). `schedule_cron` is stored but nothing executes it |
-| Source preference order (API, feed, licensed, public) | implemented | `SOURCE_PREFERENCE`, `list_active` ordering | Ordering only; no adapters other than import |
-| Compliance gate: permission basis, revocation, never-permitted actions | implemented | `ComplianceGate`, `NEVER_PERMITTED_ACTIONS`; tests refuse unpermitted, revoked and never-permitted actions | Gate is enforced on import; no live adapter exists to enforce it on |
-| Rate limiting, retry/backoff | implemented (library) | `TokenBucket`, `retry_with_backoff`, tests | Not used by a live collector because there is none (B-03) |
+| Source preference order (API, feed, licensed, public) | implemented | `SOURCE_PREFERENCE`, `list_active` ordering | Ordering only; one feed adapter and file import |
+| Compliance gate: permission basis, revocation, never-permitted actions | implemented | `ComplianceGate`; enforced on import and on each collection request and save | |
+| Rate limiting, retry/backoff | implemented | `collection/runs.py`; `tests/integration/test_collection.py` | Per-source health and freshness SLA are not recorded by the worker |
 | Source health and freshness SLA | implemented (library) | `SourceHealth.record_run/is_stale`, tests | Not exposed via API; no alerting (B-07) |
-| Scheduled and on-demand collection, pagination, incremental refresh | missing | none | No scheduler or worker (B-03) |
-| Real permitted source adapter | missing | none | CSV/JSON import is the only real ingestion path (B-04) |
+| Scheduled and on-demand collection, pagination, incremental refresh | implemented | `collection/`, `scripts/run_worker.py` | Workers on one machine only |
+| Real permitted source adapter | partial | Generic partner feed (contract 1), tested with fixtures and a local endpoint | Not proven with a real partner |
 | Provenance per observation (method, URL, retrieval time, parser version, payload hash, evidence ref) | implemented | `domain/observations.py` `Provenance`; `ObservationStore.put_evidence`; tests | `source_url` is not populated by the importer |
 | CSV/JSON upload with reject/quarantine | implemented | `import_listings`, `POST /api/v1/imports`; `tests/unit/domain/test_sources_and_safety.py`, `test_governed_api_handlers.py` | 5 MB request cap; no multipart UI |
 | Sample/demo data | implemented | `data/*.json`, `data_engineering/dataset_generator.py` | Synthetic; flagged `DEMO_DATA` |
@@ -36,7 +36,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 | Requirement | Status | Evidence | Gap |
 |---|---|---|---|
-| Ingest internal master and competitor listings | partial | `/api/v1/catalog/*`, startup loader in `api/main.py` | Loads bundled JSON only; no import API for the internal master (B-06) |
+| Ingest internal master and competitor listings | implemented | `POST /catalog/internal/import`, file import and feed collection update the analysed catalog | USD only; no delisting |
 | Identifier/attribute capture | implemented | `normalization_pipeline.py` `NormalizedProductRecord` | Source values preserved in `raw_payload_ref` |
 | Detect new/delisted listings | implemented (library) | `signals.new_and_delisted`, tests | Not surfaced in API/UI |
 | Configurable taxonomy (GPC or tenant) | partial | GPC alignment in normalizer; `configs/category_weights.yaml` | Fixed mapping; no tenant taxonomy editor; weights file is not loaded by code (B-14) |
@@ -145,14 +145,14 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Vector index | mocked | `FeatureStore` in-process | No persistence or versioned rebuild |
 | Knowledge graph | partial | NetworkX in-process; evidence per edge not stored | |
 | Tenant, user, role, permission entities | partial | Tenants are configured IDs with separate state; users and roles come from the identity provider; no entities are stored | |
-| collection_run, collection_schedule, match_candidate, review_feedback, market_signal, agent_run, tool_execution, model_version tables | missing | none | |
+| match_candidate, review_feedback, market_signal, agent_run, tool_execution, model_version tables | missing | none | |
 
 ## 6. Technical architecture
 
 | Requirement | Status | Notes |
 |---|---|---|
 | FastAPI preserved, versioned routes | implemented | `/api/v1/*` |
-| Async workers/queues for collection | missing | `StreamBroker` is in-process (B-03) |
+| Async workers/queues for collection | implemented | Database queue with leases | One machine |
 | Local Docker dev | partial | `docker/` files updated; image build not run in the sandbox |
 | Cloud profile | partial | `deploy/gcp` (Cloud Run + Artifact Registry) and `deploy/aws` (App Runner + ECR) terraform; **never applied or validated**. Pub/Sub, BigQuery, Spanner, Vertex AI are named in config but neither provisioned nor wired |
 | Provider interfaces for storage/streaming/secrets | partial | `ExecutionMode` switch; no secrets-manager integration |
@@ -198,10 +198,9 @@ Maps every requirement in the implementation plan to what the repository actuall
 |---|---|---|
 | B-01 | Auth follow-ups: dashboard login, a check against a real identity provider, persisted tenant and user administration | 1, 6 |
 | B-02 | Multi-instance database; storage provider interfaces (object store, relational, analytical) | 1 |
-| B-03 | Queue + workers + scheduler for collection runs, with run history and status API | 2 |
-| B-04 | First real permitted source adapter (official API or partner feed) with contract tests | 2 |
+| B-03 | Collection follow-ups: delisting, source health, run retention, workers on several machines | 2 |
+| B-04 | Prove the feed adapter with a real partner; add an official API adapter | 2 |
 | B-05 | Prometheus/OpenTelemetry metrics for multi-worker deployments | 6 |
-| B-06 | Internal product master import endpoint with validation | 1 |
 | B-07 | Alerts (thresholds, routing, dedup, cooldown, acknowledgement) and source-failure alerts | 5 |
 | B-08 | BM25 lexical retrieval; trained bi/cross-encoder with versioned artefacts | 3 |
 | B-09 | Use the match classes in `/stream`, `/orchestrate` and recommendations; better fact extraction | 3 |

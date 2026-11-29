@@ -27,7 +27,7 @@ AURORA resolves which competitor products correspond to a retailer's own product
 | Promotion-adjusted effective price (Decimal, itemised, conditions explicit) | Implemented as a tested library; not yet driving the live pipeline |
 | Availability states (unknown ≠ out of stock), phantom-inventory hypothesis, price signals, assortment gaps | Implemented as tested libraries; not yet exposed in the UI/API |
 | Eight explicit match classes with a hard-conflict guard and stored match decisions | **Implemented and tested** on `/intelligence/analyze`; fact extraction is rule-based |
-| Live collection from real sources, scheduler, workers | **Missing** |
+| Scheduled and on-demand collection from a partner feed; product master import | **Implemented and tested** against test feeds; not proven with a real partner |
 | OIDC token authentication, role checks on every API route, separate data per tenant | **Implemented and tested** with locally signed tokens; not tried against a real identity provider. The dashboard has no login screen |
 | Alerts, reports, natural-language assistant | **Missing** |
 | GCP / AWS deployment | Terraform scaffolds, **never applied or validated** |
@@ -157,7 +157,7 @@ docker/  configs/  scripts/  tests/  docs/  diagrams/
 
 ## Known gaps and roadmap
 
-The prioritised backlog (auth, persisted source registry, collection workers and a first real adapter, alerts, reports, trained matching models and a larger labelled benchmark, wiring the pricing library into the live pipeline, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
+The prioritised backlog (auth, persisted source registry, a proven real source, alerts, reports, trained matching models and a larger labelled benchmark, wiring the pricing library into the live pipeline, deployment validation) is in [`docs/CAPABILITY_MATRIX.md`](docs/CAPABILITY_MATRIX.md#backlog-prioritised). Compliance boundary: the project must never bypass authentication, paywalls, CAPTCHAs or rate limits, and never place orders.
 
 ## License
 

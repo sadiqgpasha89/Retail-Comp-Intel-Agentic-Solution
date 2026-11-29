@@ -1,0 +1,13 @@
+{
+  "schema_version": "1",
+  "listings": [
+    {"competitor_sku": "P-COFFEE", "title": "MountainCraft Artisanal Single-Origin Whole Bean Coffee 12 oz",
+     "brand": "MountainCraft", "category": "Pantry > Beverages > Coffee", "price": "13.49", "list_price": "15.99",
+     "currency": "USD", "gtin": "", "availability": "in stock", "delivery_days": 2,
+     "url": "https://partner.example/p/coffee", "observed_at": "2026-11-28T10:00:00Z"},
+    {"competitor_sku": "P-EUR", "title": "Office chair", "price": "100", "currency": "EUR",
+     "observed_at": "2026-11-28T10:00:00Z"}
+  ],
+  "next_cursor": "page-2",
+  "watermark": "2026-11-28T10:00:00Z"
+}

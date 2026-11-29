@@ -26,5 +26,22 @@ services:
       retries: 3
       start_period: 20s
 
+  # Collection worker. It shares the database volume with the API and does nothing until a partner feed
+  # source exists and FEED_ALLOWED_HOSTS names its host. Add each FEED_TOKEN_<TENANT>_<NAME> variable here.
+  retail-intel-worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: ["python", "scripts/run_worker.py"]
+    environment:
+      - EXECUTION_MODE=open_stack
+      - FEED_ALLOWED_HOSTS=${FEED_ALLOWED_HOSTS:-}
+      - TOOL_ALLOWED_DOMAINS=${TOOL_ALLOWED_DOMAINS:-example}
+    volumes:
+      - runtime_data:/app/runtime
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
 volumes:
   runtime_data:
