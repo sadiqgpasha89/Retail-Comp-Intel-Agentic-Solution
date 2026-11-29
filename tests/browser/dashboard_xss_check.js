@@ -112,6 +112,11 @@
     clickAll('#comparison-view button');
     received('stream', item.competitor_sku);
 
+    // Failed analysis: the server's reason is shown, as text
+    window.fetch = async () => ({ ok: false, status: 422, json: async () => ({ detail: hostile('analysisdetail') }) });
+    await real.analyzeSingleSku(hostile('failedsku'));
+    inspect('comparison-view', ['failedsku', 'analysisdetail']);
+
     // Agent stream
     window.EventSource = function () { this.close = () => {}; };
     real.startStreamingAnalysis(hostile('csku'));

@@ -147,6 +147,30 @@ def test_one_active_run_per_source(setup):
     assert service.enqueue("partner", "a").run_id == service.enqueue("partner", "b").run_id
 
 
+def test_a_sku_that_the_analysis_refuses_is_rejected_with_a_reason(setup):
+    client, _, service, feed, _ = setup
+    page = json.loads(_page(None))
+    page["listings"][0]["competitor_sku"] = "P COFFEE/1"
+    page["next_cursor"] = None
+    feed.script = [httpx.Response(200, json=page)]
+    client.post("/api/v1/sources/partner/runs")
+    run = service.work_once("w1")
+    assert run.status == RunStatus.SUCCEEDED and run.rows_rejected == 1
+    [reason] = client.get(f"/api/v1/collection/runs/{run.run_id}").json()["rejections"]
+    assert reason.startswith("page 1 row 1: competitor_sku must")
+    assert "P COFFEE/1" not in {c["competitor_sku"] for c in client.get("/api/v1/catalog/competitor").json()}
+
+
+def test_a_file_import_reports_a_refused_sku_and_stores_nothing_for_it(setup):
+    client, _, _, _, _ = setup
+    rows = [{"competitor_sku": "ACME 1", "title": "T", "price": "10", "currency": "USD"}]
+    summary = client.post("/api/v1/imports?source_id=partner&fmt=json", content=json.dumps(rows)).json()
+    assert summary["observations_stored"] == 0
+    [rejected] = summary["rejected"]
+    assert rejected["row"] == 1 and rejected["reason"].startswith("competitor_sku must")
+    assert client.post("/api/v1/intelligence/analyze", json={"competitor_sku": "ACME 1"}).status_code == 404
+
+
 # ---- permission ----------------------------------------------------------------------------------------------
 
 def test_revoked_or_missing_permission_stops_collection(setup):

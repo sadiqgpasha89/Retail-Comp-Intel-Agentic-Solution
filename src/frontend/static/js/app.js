@@ -571,12 +571,29 @@ async function analyzeSingleSku(sku) {
       body: JSON.stringify({ competitor_sku: sku })
     });
 
-    if (!res.ok) return;
+    if (!res.ok) {
+      const { detail } = await res.json().catch(() => ({}));
+      throw new Error(typeof detail === 'string' ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
+    }
     const data = await res.json();
     renderComparisonView(data);
   } catch (err) {
     console.error('Failed to analyze SKU:', err);
+    renderAnalysisError(sku, err.message);
   }
+}
+
+// Replaces the comparison view, so the result of an earlier listing is not read as this one's.
+function renderAnalysisError(sku, message) {
+  const container = document.getElementById('comparison-view');
+  if (!container) return;
+  container.innerHTML = `
+    <div class="product-pdp-card" role="alert" style="grid-column: 1 / -1;">
+      <div class="pdp-body">
+        <h3 class="pdp-title">Analysis failed for ${escapeHtml(sku)}</h3>
+        <p>${escapeHtml(message)}</p>
+      </div>
+    </div>`;
 }
 
 function renderComparisonView(data) {
