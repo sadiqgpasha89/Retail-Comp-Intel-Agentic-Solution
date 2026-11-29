@@ -199,9 +199,9 @@ def test_unknown_availability_is_never_out_of_stock_or_a_phantom_finding(test_cl
     strategy = (data["agentic_intelligence"] or {}).get("strategy")
     if strategy:
         assert strategy["causal_intent"] == "AVAILABILITY_UNVERIFIED"
-        assert strategy["gross_margin_protected_usd"] == 0.0
+        assert strategy["price_gap_per_unit_usd"] is None
     [action] = _recommendations(test_client)["top_actions"]
-    assert action["action_type"] == "VERIFY_BEFORE_PRICING" and action["financial_impact_usd"] == 0.0
+    assert action["action_type"] == "VERIFY_BEFORE_PRICING" and action["estimate"] is None
     payload = IngestionPayload(**{**THEIRS, "stock_status": "UNKNOWN", **changes})
     assert app.state.tenants["demo"].ingestion_pipeline.detect_phantom_stock(payload) is False
 

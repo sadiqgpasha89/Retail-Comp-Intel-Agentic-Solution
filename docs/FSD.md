@@ -81,7 +81,7 @@ AURORA ingests competitor listings, resolves which of them correspond to the ret
 | FR-28 | New/delisted listings, assortment gaps, category coverage, observed share of assortment (only when a defensible denominator is supplied) | 06 | [built] library |
 | FR-29 | Hypotheses about price moves list alternatives and a confidence; wording never asserts intent | 16 | [built] for `hypothesize_price_move`; [partial] for legacy agent labels |
 | FR-30 | Financial estimate is a low/expected/high weekly margin range computed only when current price, proposed price, unit cost, weekly volume and elasticity bounds are all supplied; otherwise an `InsufficientInputs` result lists what is missing | 17 | [built] |
-| FR-31 | Legacy dollar figures from the demo strategy agent use assumed volumes and are labelled illustrative | 17 | [built] (labelling) |
+| FR-31 | Without supplied inputs no money figure is shown; estimates are labelled as modelled and carry their source and period | 17 | [built] |
 
 ### 3.6 Recommendations and decisions
 

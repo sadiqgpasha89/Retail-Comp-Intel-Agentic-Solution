@@ -61,7 +61,7 @@ An earlier version of this repository reported 100% benchmark accuracy by scorin
 
 - **Approval is a decision record, not an action.** It runs policy checks (known cost, margin floor, price bounds, MAP when known, maximum change, currency, region, stock) on a context the server builds from the catalogue.
 - **Execution is a dry run by default.** A real write needs `WRITES_ENABLED=true`, a configured integration and an approved recommendation. No integration ships, so `dry_run=false` is refused.
-- **Financial impact is only estimated when the inputs exist** (volume, cost, elasticity bounds); otherwise the recommendation lists what is missing.
+- **Financial impact is only estimated when the inputs exist** (volume, cost, elasticity bounds); otherwise the recommendation lists what is missing. Inputs are supplied per SKU with `PUT /api/v1/economics/{sku}`, and estimates are labelled as modelled.
 
 More diagrams (components, data workflow, agent sequence, class and ER models, compliance flow, deployment, trust boundaries): [`diagrams/`](diagrams/README.md).
 
@@ -153,6 +153,7 @@ docker/  configs/  scripts/  tests/  docs/  diagrams/
 | `OBSERVATION_DB_PATH` | `:memory:` | Database file for durable records shared by workers (TSD section 3.1). Required in production |
 | `WRITES_ENABLED` | `false` | Downstream writes; also needs an integration (none ships) |
 | `MIN_GROSS_MARGIN_PCT` / `MAX_PRICE_CHANGE_PCT` | 10 / 30 | Approval policy limits |
+| `ECONOMICS_MAX_AGE_DAYS` | 90 | Sales and cost periods older than this are not used |
 | `EXECUTION_MODE` | `open_stack` | `gcp` selects cloud provider code that is not exercised by tests |
 
 ## Known gaps and roadmap

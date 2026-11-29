@@ -123,6 +123,7 @@ class AppSettings(BaseSettings):
     writes_enabled: bool = False                # downstream writes stay OFF; no write integration ships by default
     min_gross_margin_pct: float = 10.0          # policy floor, % of price
     max_price_change_pct: float = 30.0          # policy bound on a single proposed change
+    economics_max_age_days: int = Field(default=90, ge=1, le=3650)  # older sales and cost periods are not used
 
     # Local storage directory for file-backed provider
     local_storage_dir: str = "./data/payload_store"

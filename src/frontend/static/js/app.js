@@ -18,8 +18,8 @@ const tourSteps = [
     mode: 'stakeholder',
     tab: 'war-room',
     badge: 'STEP 1/6',
-    title: 'Executive Causal War Room & ROI Overview',
-    description: 'Autonomous detection of competitor price shifts across 48 retailers, preserving $184,250 in gross margin.'
+    title: 'Executive Causal War Room Overview',
+    description: 'Detection of competitor price shifts on demo data. Money effects appear only where sales, cost and elasticity inputs are supplied.'
   },
   {
     mode: 'stakeholder',
@@ -212,25 +212,19 @@ async function fetchRecommendations() {
     renderRecommendations(data);
 
     // Update KPI counters
-    const kpiMargin = document.getElementById('kpi-margin-protected');
-    const kpiRev = document.getElementById('kpi-rev-uplift');
     const kpiPi = document.getElementById('kpi-price-index');
-
-    if (kpiMargin) kpiMargin.innerText = `$${data.gross_margin_protected_usd.toLocaleString('en-US', {minimumFractionDigits: 2})}`;
-    if (kpiRev) kpiRev.innerText = `$${data.projected_revenue_uplift_usd.toLocaleString('en-US', {minimumFractionDigits: 2})}`;
     if (kpiPi) kpiPi.innerText = data.average_price_index.toFixed(1);
 
-    const recTotal = document.getElementById('rec-total-count');
-    const recImm = document.getElementById('rec-immediate-count');
-    const recRisk = document.getElementById('rec-rev-risk');
-    const recProt = document.getElementById('rec-margin-protected');
-    const recOem = document.getElementById('rec-oem-uplift');
-
-    if (recTotal) recTotal.innerText = `${data.total_active_recommendations} Actions`;
-    if (recImm) recImm.innerText = `${data.immediate_actions_count} Immediate`;
-    if (recRisk) recRisk.innerText = `$${data.total_revenue_at_risk_usd.toLocaleString('en-US', {minimumFractionDigits: 2})}`;
-    if (recProt) recProt.innerText = `$${data.gross_margin_protected_usd.toLocaleString('en-US', {minimumFractionDigits: 2})}`;
-    if (recOem) recOem.innerText = `$${(data.projected_revenue_uplift_usd * 0.45).toLocaleString('en-US', {minimumFractionDigits: 2})}`;
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.innerText = text;
+    };
+    setText('kpi-estimated', data.price_actions_with_estimate);
+    setText('kpi-missing-inputs', data.price_actions_missing_inputs);
+    setText('rec-estimated', data.price_actions_with_estimate);
+    setText('rec-missing-inputs', data.price_actions_missing_inputs);
+    setText('rec-total-count', `${data.total_active_recommendations} Actions`);
+    setText('rec-immediate-count', `${data.immediate_actions_count} Immediate`);
 
   } catch (err) {
     console.error('Failed to load recommendations:', err);
@@ -293,9 +287,10 @@ function renderRecommendations(data) {
         </div>
         <div class="rec-fin-box">
           <span class="rec-fin-label">Proj. Margin</span>
-          <span class="rec-fin-val text-green">${rec.projected_margin_pct}%</span>
+          <span class="rec-fin-val text-green">${rec.projected_margin_pct === null ? 'Cost unknown' : `${rec.projected_margin_pct}%`}</span>
         </div>
       </div>
+      ${renderEstimate(rec)}
 
       <p class="rec-rationale"><strong>Strategic Rationale:</strong> ${rec.strategic_rationale}</p>
 
@@ -322,6 +317,24 @@ function renderRecommendations(data) {
 
     container.appendChild(card);
   });
+}
+
+// A modelled range or the list of missing inputs. Neither is presented as a measured result.
+function renderEstimate(rec) {
+  if (rec.estimate) {
+    const e = rec.estimate;
+    const p = e.provenance || {};
+    return `<div class="rec-guardrails-tag"><strong>MODELLED ESTIMATE (not measured)</strong>
+      <div>Weekly gross margin change: ${formatMoney(e.margin_delta_expected, e.currency)}
+        (range ${formatMoney(e.margin_delta_low, e.currency)} to ${formatMoney(e.margin_delta_high, e.currency)})</div>
+      <div>Source: ${escapeHtml(p.source)}; period ${escapeHtml(p.period)}; recorded by ${escapeHtml(p.recorded_by)}</div>
+      <div>Assumptions: ${e.assumptions.map(escapeHtml).join('; ')}</div></div>`;
+  }
+  if (rec.estimate_gap) {
+    return `<div class="rec-guardrails-tag"><strong>No financial estimate.</strong>
+      ${escapeHtml(rec.estimate_gap.message)} Missing: ${rec.estimate_gap.missing.map(escapeHtml).join(', ')}</div>`;
+  }
+  return '';
 }
 
 function formatActionName(actionType) {
@@ -388,7 +401,7 @@ async function runFullCatalogOrchestration() {
       const data = await res.json();
       await fetchRecommendations();
       await fetchMetrics();
-      alert(`Strategic Recommendation Orchestration Complete!\nProcessed ${data.total_datapoints_processed.toLocaleString()} observations across ${data.competitors_monitored} competitors.\n${data.active_recommendations_count} directives synthesized with $${data.gross_margin_protected_usd.toLocaleString()} protected margin.`);
+      alert(`Strategic Recommendation Orchestration Complete!\nProcessed ${data.total_datapoints_processed.toLocaleString()} observations across ${data.competitors_monitored} competitors.\n${data.active_recommendations_count} directives synthesized; ${data.price_actions_with_estimate} price actions have a modelled estimate.`);
     }
   } catch (err) {
     console.error('Full orchestration failed:', err);
@@ -623,8 +636,8 @@ function renderComparisonView(data) {
           <span class="pdp-price-val text-green">${formatMoney(data.internal_price ?? intItem.current_price, 'USD')}</span>
         </div>
         <div class="pdp-specs-list">
-          <div class="spec-item"><strong>Cost of Goods (COGS):</strong> $${(intItem.cost_of_goods || 0).toFixed(2)}</div>
-          <div class="spec-item"><strong>Margin Floor:</strong> $${(intItem.margin_floor || 0).toFixed(2)}</div>
+          <div class="spec-item"><strong>Catalog Cost of Goods:</strong> ${intItem.cost_of_goods == null ? 'Not supplied' : formatMoney(intItem.cost_of_goods, 'USD')}</div>
+          <div class="spec-item"><strong>Configured Price Floor:</strong> ${intItem.margin_floor == null ? 'Not supplied' : formatMoney(intItem.margin_floor, 'USD')}</div>
           <div class="spec-item"><strong>OEM Factory ID:</strong> ${(intItem.specifications || {}).oem_factory_id || 'N/A'}</div>
         </div>
         ` : '<h3 class="pdp-title">No internal equivalent</h3>'}
@@ -644,7 +657,8 @@ function escapeHtml(value) {
 function formatMoney(amount, currency) {
   if (amount === null || amount === undefined) return 'Not comparable';
   const code = currency || 'USD';
-  return `${code === 'USD' ? '$' : escapeHtml(code) + ' '}${Number(amount).toFixed(2)}`;
+  const value = Number(amount);
+  return `${value < 0 ? '-' : ''}${code === 'USD' ? '$' : escapeHtml(code) + ' '}${Math.abs(value).toFixed(2)}`;
 }
 
 function availabilityBadge(state) {
@@ -881,7 +895,8 @@ function renderStreamCompletion(intel) {
   const conf = Math.round((intel.confidence || res.confidence || 0.95) * 100);
   const optRatio = (intel.plan_optimality_ratio || 1.0).toFixed(2);
   const stepsCount = intel.total_steps_executed || 5;
-  const marginProt = (strat.gross_margin_protected_usd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const gap = strat.price_gap_per_unit_usd;
+  const gapText = gap === null || gap === undefined ? 'Not comparable' : formatMoney(gap, 'USD');
   const compSku = intel.competitor_sku || '';
   const intSku = intel.target_internal_sku || '';
 
@@ -905,8 +920,8 @@ function renderStreamCompletion(intel) {
         <span class="ckpi-val text-cyan">${strat.recommended_action || 'AUTO_REPRICE'}</span>
       </div>
       <div class="complete-kpi">
-        <span class="ckpi-label">Protected Gross Margin</span>
-        <span class="ckpi-val text-green">$${marginProt}</span>
+        <span class="ckpi-label">Price Gap per Unit (ours minus theirs)</span>
+        <span class="ckpi-val text-green">${gapText}</span>
       </div>
       <div class="complete-kpi">
         <span class="ckpi-label">Plan Optimality</span>
@@ -1747,13 +1762,9 @@ async function fetchMetrics() {
 
     // Plane 1: Business Impact Plane
     const biz = data.business || {};
-    const mMargin = document.getElementById('m-margin');
     const mCoverage = document.getElementById('m-coverage');
     const mTTD = document.getElementById('m-ttd');
     const mOppVel = document.getElementById('m-opp-vel');
-    if (mMargin && biz.gross_margin_protected_usd !== undefined) {
-      mMargin.innerText = `$${biz.gross_margin_protected_usd.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
-    }
     if (mCoverage && (biz.assortment_coverage_ratio !== undefined || biz.exact_match_rate !== undefined)) {
       const cov = biz.assortment_coverage_ratio ?? (biz.exact_match_rate * 100);
       mCoverage.innerText = `${cov.toFixed(1)}%`;
@@ -1829,7 +1840,6 @@ async function fetchMetrics() {
     const mP99 = document.getElementById('m-p99');
     const mP99Ret = document.getElementById('m-p99-ret');
     const mThroughput = document.getElementById('m-throughput');
-    const mCost = document.getElementById('m-cost');
     if (mP99 && infra.end_to_end_latency_p99_ms !== undefined) {
       mP99.innerText = `${infra.end_to_end_latency_p99_ms.toFixed(1)} ms`;
     }
@@ -1838,9 +1848,6 @@ async function fetchMetrics() {
     }
     if (mThroughput && infra.pipeline_throughput_skus_per_sec !== undefined) {
       mThroughput.innerText = `${infra.pipeline_throughput_skus_per_sec} SKUs/s`;
-    }
-    if (mCost && infra.cost_per_monitored_sku_usd !== undefined) {
-      mCost.innerText = `$${infra.cost_per_monitored_sku_usd.toFixed(4)}`;
     }
   } catch (e) {
     console.error('Failed to fetch metrics:', e);
@@ -1939,27 +1946,6 @@ async function resolveHitl(taskId, decision) {
   }
 }
 
-function updateElasticitySimulation() {
-  const slider = document.getElementById('sim-cut-slider');
-  const valText = document.getElementById('sim-cut-val');
-  const revImpact = document.getElementById('sim-rev-impact');
-  const marginImpact = document.getElementById('sim-margin-impact');
-
-  if (!slider) return;
-  const cut = parseInt(slider.value, 10);
-  if (valText) valText.innerText = `-${cut}%`;
-
-  const isMatch = document.querySelector('input[name="sim-strategy"]:checked')?.value === 'MATCH';
-
-  if (isMatch) {
-    if (revImpact) revImpact.innerText = `+$${(cut * 2280).toLocaleString()} / week`;
-    if (marginImpact) marginImpact.innerText = `-$${(cut * 1450).toLocaleString()} margin lost`;
-  } else {
-    if (revImpact) revImpact.innerText = `-$${(cut * 850).toLocaleString()} / week`;
-    if (marginImpact) marginImpact.innerText = `+$${(cut * 1850).toLocaleString()} protected`;
-  }
-}
-
 function switchCloudArch(cloud) {
   const gcp = document.getElementById('arch-view-gcp');
   const aws = document.getElementById('arch-view-aws');
@@ -2036,7 +2022,7 @@ async function triggerFullPipelineWorkflow() {
       summaryEl.innerHTML = `
         <span class="text-green" style="font-weight:700;">✅ Pipeline Completed in ${data.duration_ms} ms</span> &bull; 
         ${data.total_datapoints_processed.toLocaleString()} Datapoints &bull; 
-        ${data.active_recommendations_count} Active Directives ($${data.gross_margin_protected_usd.toLocaleString('en-US', {minimumFractionDigits:2})} Protected)
+        ${data.active_recommendations_count} Active Directives (${data.price_actions_with_estimate} price actions with a modelled estimate)
       `;
     }
 

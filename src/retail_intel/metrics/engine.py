@@ -27,8 +27,6 @@ class BusinessMetrics(BaseModel):
     private_label_detection_rate: Optional[float] = None
     honeypot_interception_rate: Optional[float] = None
     phantom_stock_isolation_rate: Optional[float] = None
-    # Sum of per-recommendation *estimates* produced by the strategy layer on demo data.
-    gross_margin_protected_usd: Optional[float] = None
     repricing_actions_triggered: Optional[int] = None
 
 
@@ -107,7 +105,6 @@ class MetricsEngine:
         self.plan_optimality_sum = 0.0
         self.plan_optimality_n = 0
         self.repricing_actions = 0
-        self.gross_margin_protected = 0.0
         self.hitl_escalations = 0
         self.tool_success_count = 0
         self.tool_error_count = 0
@@ -121,7 +118,6 @@ class MetricsEngine:
         is_phantom: bool = False,
         plan_optimality: Optional[float] = None,
         recommended_action: str = "",
-        gross_margin_protected: float = 0.0,
         was_agentic: bool = False,
         was_hitl_escalated: bool = False,
         tool_success: int = 0,
@@ -150,7 +146,6 @@ class MetricsEngine:
             self.plan_optimality_n += 1
         if recommended_action == "AUTO_REPRICE":
             self.repricing_actions += 1
-        self.gross_margin_protected += gross_margin_protected
         if was_hitl_escalated:
             self.hitl_escalations += 1
         self.tool_success_count += tool_success
@@ -190,7 +185,6 @@ class MetricsEngine:
             private_label_detection_rate=round(self.private_labels / n, 4) if has else None,
             honeypot_interception_rate=round(self.honeypots / n, 4) if has else None,
             phantom_stock_isolation_rate=round(self.phantoms / n, 4) if has else None,
-            gross_margin_protected_usd=round(self.gross_margin_protected, 2) if has else None,
             repricing_actions_triggered=self.repricing_actions if has else None,
         )
         po = (

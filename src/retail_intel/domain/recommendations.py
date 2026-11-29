@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from retail_intel.domain.audit import AuditLog
 from retail_intel.domain.availability import AvailabilityState
+from retail_intel.domain.economics import SkuEconomics, lowest_allowed_price
 from retail_intel.domain.listing_price import PURCHASABLE
 from retail_intel.domain.store import ObservationStore
 
@@ -57,11 +58,38 @@ class InsufficientInputs(BaseModel):
 
 
 class FinancialEstimate(BaseModel):
+    """A modelled range from supplied inputs. It is not a measured result."""
+    basis: str = "MODELLED_ESTIMATE"
+    currency: str = "USD"
+    provenance: Dict[str, str] = Field(default_factory=dict)
     horizon: str = "1 week"
     margin_delta_low: Decimal
     margin_delta_expected: Decimal
     margin_delta_high: Decimal
     assumptions: List[str]
+
+
+def estimate_from_economics(current_price: Decimal, proposed_price: Decimal,
+                            record: Optional[SkuEconomics], max_age_days: int) -> FinancialEstimate | InsufficientInputs:
+    """The estimate for a price change from the supplied inputs of a recent sales period, or what is missing.
+    Catalog values never fill a gap: they have no period and no source."""
+    names = ("unit_cost", "weekly_units", "elasticity_low", "elasticity_expected", "elasticity_high")
+    if record is None:
+        return InsufficientInputs(missing=list(names), message="No sales, cost and elasticity inputs were supplied.")
+    if record.age_days() > max_age_days:
+        return InsufficientInputs(
+            missing=list(names),
+            message=f"The supplied period ended {record.period_end}, more than {max_age_days} days ago.")
+    result = estimate_margin_impact(current_price=current_price, proposed_price=proposed_price,
+                                    **{name: getattr(record, name) for name in names})
+    if isinstance(result, FinancialEstimate):
+        result.provenance = {
+            "source": record.source, "period": f"{record.period_start} to {record.period_end}",
+            "recorded_by": record.recorded_by, "recorded_at": record.recorded_at.isoformat(),
+            "evidence_ref": record.evidence_ref,
+        }
+        result.assumptions += [f"Inputs: unit cost {record.unit_cost} USD, {record.weekly_units} units per week"]
+    return result
 
 
 def estimate_margin_impact(*, current_price: Optional[Decimal], proposed_price: Optional[Decimal], unit_cost: Optional[Decimal],
@@ -143,9 +171,7 @@ class PolicyEngine:
         if ctx.cogs is None:
             v.append(PolicyViolation(code="COGS_UNKNOWN", message="Cost of goods unknown; margin floor cannot be verified"))
         else:
-            floor = ctx.cogs / (1 - c.min_margin_pct / 100)
-            if ctx.price_floor is not None:
-                floor = max(floor, ctx.price_floor)
+            floor = lowest_allowed_price(ctx.cogs, c.min_margin_pct, ctx.price_floor)
             if p < floor:
                 v.append(PolicyViolation(code="MARGIN_FLOOR", message=f"Proposed {p} is below floor {floor.quantize(Decimal('0.01'))}"))
         if ctx.price_floor is not None and p < ctx.price_floor:

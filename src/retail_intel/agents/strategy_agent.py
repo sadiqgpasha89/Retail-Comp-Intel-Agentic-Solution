@@ -1,24 +1,20 @@
-"""Autonomous Strategic Reasoning & Causal Impact Agent."""
+"""Autonomous Strategic Reasoning Agent."""
 
-from typing import List
+from decimal import Decimal
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.domain.availability import AvailabilityState
+from retail_intel.domain.economics import configured_floor, lowest_allowed_price
 from retail_intel.domain.listing_price import PURCHASABLE
 
 logger = get_logger("agents.strategy")
-
-
-# Placeholder unit volumes used to turn a per-unit gap into a dollar figure. They are DEMO ASSUMPTIONS, not
-# measured sales; real impact needs internal sales/elasticity inputs (see domain.recommendations.estimate_margin_impact).
-ASSUMED_UNITS_PHANTOM = 50.0
-ASSUMED_UNITS_UNDERCUT = 30.0
-ASSUMED_UNITS_ROUTINE = 20.0
 
 
 class StrategicHypothesis(BaseModel):
@@ -27,8 +23,9 @@ class StrategicHypothesis(BaseModel):
     competitor_sku: str
     target_internal_sku: str
     causal_intent: str  # "PREDATORY_UNDERCUTTING", "INVENTORY_LIQUIDATION", "PHANTOM_STOCK_LURE", "ROUTINE_COMPETITION"
-    gross_margin_protected_usd: float
-    margin_destruction_risk_usd: float
+    # Observed per unit: our price minus the competitor's, at our pack size. No volume is assumed.
+    price_gap_per_unit_usd: Optional[float] = None
+    unit_cost_usd: Optional[float] = None      # None when no cost is known; never derived from the price
     recommended_action: str  # "AUTO_REPRICE", "HOLD_MARGIN", "ISOLATE_PHANTOM", "ESCALATE_HITL"
     strategic_briefing: str
     tools_executed: List[str] = Field(default_factory=list)
@@ -44,9 +41,9 @@ class StrategyAgent:
         self,
         competitor_rec: NormalizedProductRecord,
         internal_rec: NormalizedProductRecord,
-        internal_cogs: float = 100.0,
+        internal_cogs: Optional[float] = None,
     ) -> StrategicHypothesis:
-        """Evaluates causal competitor intent and margin trade-offs."""
+        """Labels the competitor price and suggests an action. It estimates no money amounts."""
         competitor_rec, internal_rec = prepare(competitor_rec), prepare(internal_rec)
         tools_executed = []
 
@@ -65,7 +62,7 @@ class StrategyAgent:
             """No price move and no amount: the facts that one needs are missing."""
             return StrategicHypothesis(
                 competitor_sku=competitor_rec.sku, target_internal_sku=internal_rec.sku, causal_intent=intent,
-                gross_margin_protected_usd=0.0, margin_destruction_risk_usd=0.0, recommended_action=action,
+                unit_cost_usd=internal_cogs, recommended_action=action,
                 strategic_briefing=briefing, tools_executed=tools_executed)
 
         i_price = internal_rec.effective_price
@@ -83,71 +80,49 @@ class StrategyAgent:
                               "Suggested action: verify availability before any price change.")
         diff_usd = i_price - c_price
 
+        def conclude(intent: str, action: str, briefing: str) -> StrategicHypothesis:
+            return unresolved(intent, action, briefing).model_copy(
+                update={"price_gap_per_unit_usd": round(diff_usd, 2)})
+
         # Check Phantom Stock
         if fulfill_check.get("is_phantom_stock"):
-            margin_saved = max(0.0, diff_usd) * ASSUMED_UNITS_PHANTOM
-            return StrategicHypothesis(
-                competitor_sku=competitor_rec.sku,
-                target_internal_sku=internal_rec.sku,
-                causal_intent="PHANTOM_STOCK_LURE",
-                gross_margin_protected_usd=round(margin_saved, 2),
-                margin_destruction_risk_usd=round(margin_saved, 2),
-                recommended_action="ISOLATE_PHANTOM",
-                strategic_briefing=(
-                    f"Competitor listed ${c_price:.2f} on {competitor_rec.title_clean}, but its availability is "
-                    f"{state.value} (delivery days: {competitor_rec.fulfillment_latency_days}). "
-                    f"Hypothesis: the price may not be "
-                    f"fulfillable (phantom inventory). Suggested action: exclude this offer from price-matching until "
-                    f"availability is confirmed. Illustrative exposure ${margin_saved:.2f} (assumes {ASSUMED_UNITS_PHANTOM:.0f} units, demo placeholder)."
-                ),
-                tools_executed=tools_executed,
-            )
+            return conclude(
+                "PHANTOM_STOCK_LURE", "ISOLATE_PHANTOM",
+                f"Competitor listed ${c_price:.2f} on {competitor_rec.title_clean}, but its availability is "
+                f"{state.value} (delivery days: {competitor_rec.fulfillment_latency_days}). "
+                f"Hypothesis: the price may not be fulfillable (phantom inventory). Suggested action: exclude this "
+                f"offer from price-matching until availability is confirmed.")
 
         if state not in PURCHASABLE:
             return unresolved("NOT_YET_AVAILABLE", "HOLD_MARGIN",
                               f"The competitor listing is {state.value}. Its price is not matched until it ships.")
 
+        if c_price >= i_price:
+            return conclude("ROUTINE_COMPETITION", "HOLD_MARGIN", "Internal pricing is already competitive or superior.")
+
+        if internal_cogs is None:
+            return conclude(
+                "COST_UNKNOWN", "ESCALATE_HITL",
+                f"Competitor price ${c_price:.2f} is below ours, and the unit cost is unknown, so the margin floor "
+                f"cannot be checked. Suggested action: supply the cost before any price change.")
+
         # Check Predatory Undercutting below internal COGS
         if c_price < internal_cogs:
-            margin_risk = (i_price - internal_cogs) * ASSUMED_UNITS_UNDERCUT
-            return StrategicHypothesis(
-                competitor_sku=competitor_rec.sku,
-                target_internal_sku=internal_rec.sku,
-                causal_intent="PREDATORY_UNDERCUTTING",
-                gross_margin_protected_usd=round(margin_risk, 2),
-                margin_destruction_risk_usd=round(margin_risk, 2),
-                recommended_action="HOLD_MARGIN",
-                strategic_briefing=(
-                    f"Competitor price of ${c_price:.2f} is below internal COGS (${internal_cogs:.2f}). "
-                    f"Matching would produce a negative gross margin. Suggested action: hold price at ${i_price:.2f}. "
-                    f"Illustrative exposure ${margin_risk:.2f} (assumes {ASSUMED_UNITS_UNDERCUT:.0f} units, demo placeholder)."
-                ),
-                tools_executed=tools_executed,
-            )
+            return conclude(
+                "PREDATORY_UNDERCUTTING", "HOLD_MARGIN",
+                f"Competitor price of ${c_price:.2f} is below internal COGS (${internal_cogs:.2f}). "
+                f"Matching would produce a negative gross margin. Suggested action: hold price at ${i_price:.2f}.")
 
-        # Standard healthy competition
-        if c_price < i_price:
-            return StrategicHypothesis(
-                competitor_sku=competitor_rec.sku,
-                target_internal_sku=internal_rec.sku,
-                causal_intent="ROUTINE_COMPETITION",
-                gross_margin_protected_usd=0.0,
-                margin_destruction_risk_usd=round(diff_usd * ASSUMED_UNITS_ROUTINE, 2),
-                recommended_action="AUTO_REPRICE",
-                strategic_briefing=(
-                    f"Competitor active price ${c_price:.2f} is above COGS (${internal_cogs:.2f}). "
-                    f"Suggested action: review repricing toward ${c_price:.2f} (subject to margin floor and approval)."
-                ),
-                tools_executed=tools_executed,
-            )
+        floor = float(lowest_allowed_price(
+            Decimal(str(internal_cogs)), Decimal(str(settings.min_gross_margin_pct)),
+            configured_floor(internal_rec.raw_payload_ref or {})))
+        if c_price < floor:
+            return conclude(
+                "ROUTINE_COMPETITION", "HOLD_MARGIN",
+                f"Competitor price ${c_price:.2f} is below the margin floor (${floor:.2f}). "
+                f"Suggested action: hold price at ${i_price:.2f}.")
 
-        return StrategicHypothesis(
-            competitor_sku=competitor_rec.sku,
-            target_internal_sku=internal_rec.sku,
-            causal_intent="ROUTINE_COMPETITION",
-            gross_margin_protected_usd=0.0,
-            margin_destruction_risk_usd=0.0,
-            recommended_action="HOLD_MARGIN",
-            strategic_briefing="Internal pricing is already competitive or superior.",
-            tools_executed=tools_executed,
-        )
+        return conclude(
+            "ROUTINE_COMPETITION", "AUTO_REPRICE",
+            f"Competitor active price ${c_price:.2f} is at or above the margin floor (${floor:.2f}). "
+            f"Suggested action: review repricing toward ${c_price:.2f} (subject to approval).")

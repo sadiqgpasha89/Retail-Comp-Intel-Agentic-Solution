@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.api.auth import Principal, can_analyze, can_approve, can_read
 from retail_intel.api.dependencies import get_app_state
@@ -17,9 +18,9 @@ from retail_intel.datascience.recommendation_engine import (
     MerchandisingAction,
 )
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
+from retail_intel.domain.economics import configured_floor, map_price, unit_cost
 from retail_intel.domain.listing_price import listing_availability
 from retail_intel.domain.recommendations import (
-    InsufficientInputs,
     InvalidTransition,
     NotAuthorized,
     PolicyBlocked,
@@ -29,7 +30,6 @@ from retail_intel.domain.recommendations import (
     SkuContext,
     WorkflowError,
     WritesDisabled,
-    estimate_margin_impact,
 )
 
 logger = get_logger("api.routes.recommendations")
@@ -70,14 +70,18 @@ _PRICE_TYPES = {RecType.REVIEW_PRICE, RecType.HOLD_PRICE, RecType.EVALUATE_PROMO
 
 
 def _stable_id(a: MerchandisingAction) -> str:
-    # A changed competitor price or availability is a new recommendation, not an edit of an approved one.
-    key = f"{a.action_type}|{a.internal_sku}|{a.competitor_sku}|{a.competitor_price}|{a.competitor_availability}"
+    # A changed competitor price, availability, cost or estimate is a new recommendation,
+    # not an edit of an approved one.
+    inputs = a.estimate.provenance.get("evidence_ref") if a.estimate else None
+    key = "|".join(str(part) for part in (
+        a.action_type, a.internal_sku, a.competitor_sku, a.competitor_price, a.competitor_availability,
+        a.cogs, a.recommended_price, inputs))
     return "rec_" + hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def _generate(state, internal, competitor) -> RecommendationsSummary:
     return recommendation_engine.generate_recommendations(
-        internal, competitor, fx=state.fx_rates(),
+        internal, competitor, fx=state.fx_rates(), economics=state.economics,
         review_reasons=lambda listing_id: state.signals(listing_id).review_reasons)
 
 
@@ -92,10 +96,6 @@ def _register(state, actions: List[MerchandisingAction]) -> None:
         price_action = rec_type in _PRICE_TYPES
         cur = Decimal(str(a.internal_price))
         prop = Decimal(str(a.recommended_price)) if price_action else None
-        estimate = estimate_margin_impact(
-            current_price=cur, proposed_price=prop, unit_cost=Decimal(str(a.cogs)),
-            weekly_units=None, elasticity_low=None, elasticity_expected=None, elasticity_high=None,
-        ) if price_action else None
         state.workflow.propose(Recommendation(
             recommendation_id=a.workflow_id,
             tenant_id=state.tenant_id,
@@ -114,8 +114,8 @@ def _register(state, actions: List[MerchandisingAction]) -> None:
                 "Demo/synthetic catalog data; a record without a currency is read as USD and flagged.",
                 "Engine rationale is a hypothesis, not a verified competitor intent.",
             ],
-            estimate=estimate if not isinstance(estimate, InsufficientInputs) else None,
-            estimate_gap=estimate if isinstance(estimate, InsufficientInputs) else None,
+            estimate=a.estimate,
+            estimate_gap=a.estimate_gap,
             expires_at=datetime.now(timezone.utc) + timedelta(days=7),
         ), actor="recommendation_engine")
 
@@ -124,7 +124,7 @@ def _context_for(state, rec: Recommendation) -> SkuContext:
     raw = next((i for i in state.internal_raw_list if i.get("sku") == rec.internal_sku), None)
     if raw is None:
         raise HTTPException(status_code=409, detail=f"Internal SKU {rec.internal_sku} is not in the active catalog")
-    cogs = raw.get("cost_of_goods")
+    cost = unit_cost(raw, state.economics(rec.internal_sku), settings.economics_max_age_days)
     inv = raw.get("inventory_units")
     competitor: Dict[str, Any] = {}
     if rec.competitor_listing_id:  # also for a recommendation stored before these facts were recorded
@@ -141,9 +141,10 @@ def _context_for(state, rec: Recommendation) -> SkuContext:
         internal_sku=rec.internal_sku,
         price=Decimal(str(raw["current_price"])),
         currency="USD",
-        cogs=Decimal(str(cogs)) if cogs is not None else None,
+        cogs=cost.unit_cost,
+        price_floor=configured_floor(raw),
         inventory_units=int(inv) if inv is not None else None,
-        map_price=Decimal(str(raw["map_price"])) if raw.get("map_price") is not None else None,
+        map_price=map_price(raw),
     )
 
 
@@ -169,7 +170,7 @@ async def get_merchandising_recommendations(
     urgency: Optional[str] = Query(None, description="Filter by urgency: IMMEDIATE, HIGH, MEDIUM, STRATEGIC"),
     action_type: Optional[str] = Query(None, description="Filter by action type"),
 ):
-    """Returns synthesized retail merchandising recommendations with commercial impact metrics."""
+    """Returns merchandising recommendations. A money estimate appears only where supplied inputs allow it."""
     state = get_app_state(request)
 
     internal = state.internal_raw_list
@@ -216,9 +217,8 @@ async def get_executive_kpis(request: Request):
     summary = _generate(state, internal, competitor)
 
     return {
-        "revenue_at_risk_usd": summary.total_revenue_at_risk_usd,
-        "revenue_uplift_usd": summary.projected_revenue_uplift_usd,
-        "gross_margin_protected_usd": summary.gross_margin_protected_usd,
+        "price_actions_with_estimate": summary.price_actions_with_estimate,
+        "price_actions_missing_inputs": summary.price_actions_missing_inputs,
         "average_price_index": summary.average_price_index,
         "total_active_recommendations": summary.total_active_recommendations,
         "immediate_actions_count": summary.immediate_actions_count,
@@ -258,8 +258,7 @@ async def orchestrate_multi_agent_recommendation(
     candidates = state.bi_encoder.retrieve_candidates(comp_rec, top_k=1)
     best_internal = candidates[0][2] if candidates else list(state.internal_dict.values())[0]
 
-    cogs = float((best_internal.raw_payload_ref or {}).get(
-        "cost_of_goods", (best_internal.effective_price or 0.0) * 0.55))
+    cogs = state.unit_cost(best_internal.raw_payload_ref or {})
 
     # Execute full multi-agent reasoning flow
     intelligence = await state.supervisor.execute_reasoning_flow(
@@ -273,7 +272,7 @@ async def orchestrate_multi_agent_recommendation(
     directive_action = "AUTO_REPRICE_VOLUME_DEFENSE"
     urgency = "HIGH"
     signals = state.signals(sku)
-    unverified = ("AVAILABILITY_UNVERIFIED", "PRICE_NOT_COMPARABLE", "NOT_YET_AVAILABLE")
+    unverified = ("AVAILABILITY_UNVERIFIED", "PRICE_NOT_COMPARABLE", "NOT_YET_AVAILABLE", "COST_UNKNOWN")
     if signals.review_reasons or intelligence.strategy.causal_intent in unverified:
         directive_action = "VERIFY_BEFORE_PRICING"
     elif intelligence.strategy.causal_intent == "PHANTOM_STOCK_LURE":
@@ -298,7 +297,8 @@ async def orchestrate_multi_agent_recommendation(
         "availability": comp_rec.availability.model_dump(mode="json"),
         "price_breakdown": comp_rec.price.model_dump(mode="json"),
         "signal_review_reasons": signals.review_reasons,
-        "gross_margin_protected_usd": intelligence.strategy.gross_margin_protected_usd,
+        "price_gap_per_unit_usd": intelligence.strategy.price_gap_per_unit_usd,
+        "unit_cost_usd": intelligence.strategy.unit_cost_usd,
         "directive_action": directive_action,
         "urgency": urgency,
         "strategic_briefing": intelligence.strategy.strategic_briefing,

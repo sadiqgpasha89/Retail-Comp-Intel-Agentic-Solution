@@ -156,11 +156,11 @@ These components predate the domain layer and are **demo-grade**:
 | Bi-encoder / feature store | Hash-seeded deterministic embeddings (`hashlib`) in an in-process index; not a trained model |
 | Cross-encoder | Weighted heuristic (token Jaccard plus attribute features) |
 | Agents / LLM | Rule-based agents. Optional Gemini second opinion in the matcher (`agents/llm_arbiter.py`), tested with a fake provider |
-| `RecommendationEngine` | Rules over synthetic catalogues; dollar impacts use assumed volumes |
+| `RecommendationEngine` | Rules over synthetic catalogues; no money figure without supplied inputs |
 | Knowledge graph | NetworkX; edges lack stored evidence |
 | Stream broker | In-process queue with retry and DLQ |
 
-The strategy agent's volume assumptions are named constants (`ASSUMED_UNITS_PHANTOM/UNDERCUT/ROUTINE`).
+No cost, volume, elasticity or MAP is assumed. `domain/economics.py` decides the unit cost (a supplied cost from a period that ended at most `ECONOMICS_MAX_AGE_DAYS` ago, else the catalog cost, else none) and the margin floor for the strategy agent, the recommendation engine and the approval policy. Estimates need a supplied record from `PUT /api/v1/economics/{sku}`; otherwise the result is `InsufficientInputs`.
 
 ### The model step
 
