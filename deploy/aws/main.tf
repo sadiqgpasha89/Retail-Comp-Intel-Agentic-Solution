@@ -28,6 +28,11 @@ variable "oidc_jwks_url" {
   type        = string
 }
 
+variable "observation_db_path" {
+  description = "Database file. It must be on durable storage that supports SQLite locks. A path on the container disk loses all records when the instance is replaced."
+  type        = string
+}
+
 variable "app_name" {
   description = "Application Name"
   type        = string
@@ -74,8 +79,16 @@ resource "aws_iam_role_policy_attachment" "apprunner_ecr_access" {
 # Wait for image push (Handled externally via deploy.sh)
 # The App Runner service assumes the image is already pushed to ECR before apply
 
+# SQLite is shared by processes on one machine only.
+resource "aws_apprunner_auto_scaling_configuration_version" "single" {
+  auto_scaling_configuration_name = "single-instance"
+  min_size                        = 1
+  max_size                        = 1
+}
+
 resource "aws_apprunner_service" "default" {
-  service_name = var.app_name
+  service_name                   = var.app_name
+  auto_scaling_configuration_arn = aws_apprunner_auto_scaling_configuration_version.single.arn
 
   source_configuration {
     image_repository {
@@ -87,6 +100,7 @@ resource "aws_apprunner_service" "default" {
           OIDC_ISSUER   = var.oidc_issuer
           OIDC_AUDIENCE = var.oidc_audience
           OIDC_JWKS_URL = var.oidc_jwks_url
+          OBSERVATION_DB_PATH = var.observation_db_path
         }
       }
       image_identifier      = "${aws_ecr_repository.repo.repository_url}:latest"

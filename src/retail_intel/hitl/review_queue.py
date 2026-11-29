@@ -2,8 +2,9 @@
 
 import time
 import uuid
+from contextlib import nullcontext
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, ContextManager, Dict, List, MutableMapping, Optional
 
 from pydantic import BaseModel, Field
 
@@ -43,11 +44,29 @@ class HITLDecision(BaseModel):
 class HITLReviewQueue:
     """Enterprise Human-in-the-Loop queue for ambiguous SKU match escalations."""
 
-    def __init__(self):
-        self._tasks: Dict[str, HITLTask] = {}
-        self.approved_count: int = 0
-        self.rejected_count: int = 0
-        self.override_count: int = 0
+    def __init__(
+        self,
+        tasks: Optional[MutableMapping[str, HITLTask]] = None,
+        transaction: Callable[[], ContextManager[None]] = nullcontext,
+    ):
+        """The application passes a shared database mapping and its transaction. The default is a private dict."""
+        self._tasks = {} if tasks is None else tasks
+        self._transaction = transaction
+
+    def _count(self, status: HITLTaskStatus) -> int:
+        return sum(t.status == status for t in self._tasks.values())
+
+    @property
+    def approved_count(self) -> int:
+        return self._count(HITLTaskStatus.APPROVED)
+
+    @property
+    def rejected_count(self) -> int:
+        return self._count(HITLTaskStatus.REJECTED)
+
+    @property
+    def override_count(self) -> int:
+        return self._count(HITLTaskStatus.MANUALLY_OVERRIDDEN)
 
     def enqueue_task(
         self,
@@ -86,6 +105,10 @@ class HITLReviewQueue:
 
     def submit_decision(self, decision: HITLDecision) -> Optional[HITLTask]:
         """Records analyst decision and updates task status."""
+        with self._transaction():
+            return self._apply_decision(decision)
+
+    def _apply_decision(self, decision: HITLDecision) -> Optional[HITLTask]:
         task = self._tasks.get(decision.task_id)
         if not task:
             logger.warning("HITL decision submitted for unknown task", task_id=decision.task_id)
@@ -97,15 +120,13 @@ class HITLReviewQueue:
 
         if decision.decision == "APPROVE":
             task.status = HITLTaskStatus.APPROVED
-            self.approved_count += 1
         elif decision.decision == "REJECT":
             task.status = HITLTaskStatus.REJECTED
-            self.rejected_count += 1
         elif decision.decision == "OVERRIDE":
             task.status = HITLTaskStatus.MANUALLY_OVERRIDDEN
-            self.override_count += 1
         else:
             logger.warning("Unknown HITL decision value", decision=decision.decision)
+        self._tasks[task.task_id] = task
 
         logger.info(
             "HITL decision recorded",

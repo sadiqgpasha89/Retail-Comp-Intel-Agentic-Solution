@@ -55,16 +55,31 @@ scripts/            run_golden_eval.py
 
 ### 3.1 Application state
 
-`ApplicationState` (in `api/main.py`) is created in the FastAPI lifespan and stored on `app.state.app_state`; routes reach it through `get_app_state(request)`. It holds the catalogues, the resolution services, the metrics engine and the governed layer:
+`ApplicationState` (in `api/main.py`) is created in the FastAPI lifespan and stored per tenant in `app.state.tenants`; routes reach the caller's state through `get_app_state(request)`. It holds the catalogues, the resolution services, the metrics engine and the governed layer:
 
 | Attribute | Type | Purpose |
 |---|---|---|
-| `observations` | `ObservationStore` | SQLite store (path from `OBSERVATION_DB_PATH`, default `:memory:`) |
+| `observations` | `ObservationStore` | SQLite store (path from `OBSERVATION_DB_PATH`, default `:memory:`), with schema version, transactions and backup |
 | `audit_log` | `AuditLog(sink=observations)` | Hash-chained events persisted in the same database |
-| `source_registry` | `SourceRegistry` | In-memory source configuration |
+| `source_registry`, `hitl_queue` | `SourceRegistry`, `HITLReviewQueue` | Records in the same database |
 | `workflow` | `RecommendationWorkflow` | Lifecycle + `PolicyEngine` configured from settings; `integration=None` |
 
-State is per process. With `--workers > 1` each worker has its own in-memory registry, queue, graph and counters, and an in-memory SQLite database is not shared. Use a file path for the store and treat multi-worker operation as unsupported until B-02/B-05.
+**State classes.** With a database file:
+
+| Class | Content | Across workers | After a restart |
+|---|---|---|---|
+| Durable, shared | Observations, evidence, audit events, sources, review queue, recommendations, catalogs | Same | Kept |
+| Cache, rebuilt from the catalog | Normalised records, GTIN index, vector index, knowledge graph | Rebuilt on the next request after a catalog change | Rebuilt |
+| Ephemeral, per process | Metrics, drift statistics (including review feedback), fault simulations, ingestion counters, tool history, stream broker | Differ | Lost |
+| Files | Raw ingestion payloads in `LOCAL_STORAGE_DIR` | Shared on one machine | Kept; not part of the database backup |
+
+With `:memory:` everything is ephemeral and only one worker is valid. The application cannot detect the worker count, so do not combine `:memory:` with `--workers` above 1. `APP_ENV=production` refuses to start without a database file.
+
+SQLite is shared by processes on one machine. Several machines or instances are not supported, and network file systems are unsafe for it. A write waits up to 30 seconds for the lock and blocks its worker while it waits.
+
+**Startup and migration.** A file database is checked (`PRAGMA quick_check`) and upgraded to the current schema version. A newer schema or a damaged file stops the startup. A new database receives the demo catalog; an existing one keeps its catalog.
+
+**Backup and recovery.** `python scripts/backup_db.py <dir>` writes a consistent copy of each tenant database, also while the application runs. To restore, stop all workers, replace each database file with its copy, move the old `-wal` and `-shm` files next to it elsewhere, and start again.
 
 ### 3.2 Request paths
 
@@ -160,7 +175,7 @@ All settings come from environment variables or `.env` (see `.env.example`).
 | `OIDC_ROLE_MAP` | `{}` | JSON map from provider values to roles. When set, unmapped values grant nothing |
 | `TENANT_ID` | `demo` | Default tenant, and the only tenant in demo mode |
 | `ADDITIONAL_TENANT_IDS` | empty | More tenants. IDs use a-z, 0-9, `_`, `-`. Each tenant has separate state and its own database file |
-| `OBSERVATION_DB_PATH` | `:memory:` | File path to persist (Docker sets `/app/runtime/observations.sqlite3`) |
+| `OBSERVATION_DB_PATH` | `:memory:` | Database file for durable, shared records. Required with `APP_ENV=production`. Docker sets `/app/runtime/observations.sqlite3`; `make run` uses `./data/runtime.sqlite3` |
 | `WRITES_ENABLED` | `false` | Necessary but not sufficient for downstream writes |
 | `MIN_GROSS_MARGIN_PCT` | 10 | Policy floor, percent of price |
 | `MAX_PRICE_CHANGE_PCT` | 30 | Policy bound on one proposed change |

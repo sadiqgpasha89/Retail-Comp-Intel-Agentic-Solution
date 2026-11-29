@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, MutableMapping, Optional, Tuple, Type, TypeVar
+
+from pydantic import BaseModel
 
 from retail_intel.domain.audit import AuditEvent, GENESIS_HASH
 from retail_intel.domain.observations import (CollectionMethod, Observation, QualityFlag, canonical_json, sha256_hex)
@@ -29,7 +33,21 @@ CREATE TABLE IF NOT EXISTS recommendation (
 CREATE TABLE IF NOT EXISTS audit_event (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL, entity_id TEXT NOT NULL, hash TEXT NOT NULL, body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_audit_entity ON audit_event (entity_id);
+CREATE TABLE IF NOT EXISTS document (
+  collection TEXT NOT NULL, doc_id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (collection, doc_id));
 """
+
+# Raise this number with each schema change, and add the upgrade step for older databases.
+# Version 1 added the document table. CREATE TABLE IF NOT EXISTS upgrades a version 0 database.
+SCHEMA_VERSION = 1
+_BUSY_TIMEOUT_SECONDS = 30
+
+Model = TypeVar("Model", bound=BaseModel)
+
+
+def is_ephemeral(path: str) -> bool:
+    """True when SQLite would keep the database only as long as the process."""
+    return path in ("", ":memory:") or path.startswith("file:")
 
 _IMMUTABLE = ["evidence", "observation", "audit_event"]
 
@@ -42,15 +60,66 @@ def _ts(dt: datetime) -> str:
 
 class ObservationStore:
     def __init__(self, path: str = ":memory:") -> None:
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None,
+                                     timeout=_BUSY_TIMEOUT_SECONDS)
         self._lock = threading.RLock()
         with self._lock:
+            if not is_ephemeral(path):
+                if self._conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    raise RuntimeError(f"Database {path} is damaged. Restore it from a backup.")
+                self._enable_wal()
+                self._conn.execute("PRAGMA synchronous=FULL")      # a committed record survives a power loss
+            version = self._conn.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise RuntimeError(f"Database {path} has schema {version}; this release supports {SCHEMA_VERSION}")
             self._conn.executescript(_SCHEMA)
             for t in _IMMUTABLE:
                 for op in ("UPDATE", "DELETE"):
                     self._conn.execute(
                         f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
                         f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
+            self._conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+
+    def _enable_wal(self) -> None:
+        """WAL lets readers work during a write. SQLite does not apply the busy timeout to this switch,
+        so retry while another process that starts at the same time holds the lock."""
+        deadline = time.monotonic() + _BUSY_TIMEOUT_SECONDS
+        while True:
+            try:
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                return
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+
+    @contextmanager
+    def transaction(self, commit_on: Tuple[Type[BaseException], ...] = ()) -> Iterator[None]:
+        """One atomic read-modify-write across all processes. A nested call joins the outer transaction.
+        An exception rolls back, except the `commit_on` types, whose records (such as a denial) must stay."""
+        with self._lock:
+            if self._conn.in_transaction:
+                yield
+                return
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except commit_on:
+                self._conn.execute("COMMIT")
+                raise
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+            self._conn.execute("COMMIT")
+
+    def backup(self, destination: str) -> None:
+        """Writes a consistent copy of the database. It is safe while the application runs."""
+        target = sqlite3.connect(destination)
+        try:
+            with self._lock:
+                self._conn.backup(target)
+        finally:
+            target.close()
 
     def close(self) -> None:
         self._conn.close()
@@ -139,13 +208,17 @@ class ObservationStore:
             row = self._conn.execute("SELECT body FROM recommendation WHERE recommendation_id=?", (rec_id,)).fetchone()
         return row[0] if row else None
 
-    def list_recommendations(self, tenant_id: str, status: Optional[str] = None) -> List[str]:
-        q, args = "SELECT body FROM recommendation WHERE tenant_id=?", [tenant_id]
-        if status:
-            q += " AND status=?"
-            args.append(status)
+    def list_recommendations(self, tenant_id: Optional[str] = None, status: Optional[str] = None) -> List[str]:
+        filters = [(c, v) for c, v in (("tenant_id", tenant_id), ("status", status)) if v]
+        where = " WHERE " + " AND ".join(f"{c}=?" for c, _ in filters) if filters else ""
         with self._lock:
-            return [r[0] for r in self._conn.execute(q + " ORDER BY recommendation_id", args).fetchall()]
+            rows = self._conn.execute(f"SELECT body FROM recommendation{where} ORDER BY rowid",
+                                      [v for _, v in filters]).fetchall()
+        return [r[0] for r in rows]
+
+    # ---- documents (mutable records shared by all processes) ----------------------------------------------------
+    def documents(self, collection: str, model: Type[Model]) -> "Documents[Model]":
+        return Documents(self, collection, model)
 
     # ---- audit sink ---------------------------------------------------------------------------------------------
     def append(self, event: AuditEvent) -> None:
@@ -166,3 +239,39 @@ class ObservationStore:
         with self._lock:
             row = self._conn.execute("SELECT hash FROM audit_event ORDER BY seq DESC LIMIT 1").fetchone()
         return row[0] if row else GENESIS_HASH
+
+
+class Documents(MutableMapping[str, Model]):
+    """A dict of pydantic records kept in the database, in insertion order. Each read returns a new copy,
+    so a caller must assign a changed record back."""
+
+    def __init__(self, store: ObservationStore, collection: str, model: Type[Model]) -> None:
+        self._store, self._collection, self._model = store, collection, model
+
+    def _query(self, sql: str, *args: Any) -> list:
+        with self._store._lock:
+            return self._store._conn.execute(sql, (self._collection, *args)).fetchall()
+
+    def __getitem__(self, key: str) -> Model:
+        rows = self._query("SELECT body FROM document WHERE collection=? AND doc_id=?", key)
+        if not rows:
+            raise KeyError(key)
+        return self._model.model_validate_json(rows[0][0])
+
+    def __setitem__(self, key: str, value: Model) -> None:
+        self._query("INSERT INTO document (collection, doc_id, body) VALUES (?,?,?) "
+                    "ON CONFLICT(collection, doc_id) DO UPDATE SET body=excluded.body", key, value.model_dump_json())
+
+    def __delitem__(self, key: str) -> None:
+        self[key]  # raises KeyError when absent
+        self._query("DELETE FROM document WHERE collection=? AND doc_id=?", key)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter([r[0] for r in self._query("SELECT doc_id FROM document WHERE collection=? ORDER BY rowid")])
+
+    def __len__(self) -> int:
+        return self._query("SELECT COUNT(*) FROM document WHERE collection=?")[0][0]
+
+    def values(self) -> List[Model]:  # one query instead of one per key
+        rows = self._query("SELECT body FROM document WHERE collection=? ORDER BY rowid")
+        return [self._model.model_validate_json(r[0]) for r in rows]

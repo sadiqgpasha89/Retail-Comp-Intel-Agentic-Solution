@@ -8,10 +8,11 @@ default; dry-run is the default execution mode.
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Protocol
+from typing import Any, Callable, Dict, Iterator, List, Optional, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -213,27 +214,46 @@ class RecommendationWorkflow:
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self.audit, self.policy, self.store = audit, policy or PolicyEngine(), store
         self.integration, self.writes_enabled, self._clock = integration, writes_enabled, clock
-        self._recs: Dict[str, Recommendation] = {}
+        self._recs: Dict[str, Recommendation] = {}  # used only without a store
         self._lock = threading.RLock()
 
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        """Serialises one change, across processes when a store exists. A refused change keeps its audit events."""
+        with self._lock:
+            if self.store is None:
+                yield
+            else:
+                with self.store.transaction(commit_on=(WorkflowError,)):
+                    yield
+
     def _save(self, rec: Recommendation) -> None:
-        self._recs[rec.recommendation_id] = rec
         if self.store:
             self.store.save_recommendation(rec.recommendation_id, rec.tenant_id, rec.status.value, rec.model_dump_json())
+        else:
+            self._recs[rec.recommendation_id] = rec
+
+    def _find(self, rec_id: str) -> Optional[Recommendation]:
+        """The store is the source of truth, so that each process sees the latest state."""
+        if self.store is None:
+            return self._recs.get(rec_id)
+        raw = self.store.load_recommendation(rec_id)
+        return Recommendation.model_validate_json(raw) if raw else None
+
+    def _all(self) -> List[Recommendation]:
+        if self.store is None:
+            return list(self._recs.values())
+        return [Recommendation.model_validate_json(r) for r in self.store.list_recommendations()]
 
     def get(self, rec_id: str) -> Recommendation:
         with self._lock:
-            if rec_id in self._recs:
-                return self._recs[rec_id]
-            if self.store and (raw := self.store.load_recommendation(rec_id)):
-                rec = Recommendation.model_validate_json(raw)
-                self._recs[rec_id] = rec
+            if rec := self._find(rec_id):
                 return rec
         raise WorkflowError(f"Unknown recommendation {rec_id}")
 
     def list(self, status: Optional[RecStatus] = None) -> List[Recommendation]:
         with self._lock:
-            return [r for r in self._recs.values() if status is None or r.status == status]
+            return [r for r in self._all() if status is None or r.status == status]
 
     def _move(self, rec: Recommendation, allowed: set, to: RecStatus, actor: str, action: str, notes: str = "") -> None:
         if rec.status not in allowed:
@@ -256,16 +276,16 @@ class RecommendationWorkflow:
             self._save(rec)
 
     def propose(self, rec: Recommendation, actor: str = "system") -> Recommendation:
-        with self._lock:
-            if rec.recommendation_id in self._recs:
-                return self._recs[rec.recommendation_id]       # idempotent re-proposal
+        with self._transaction():
+            if existing := self._find(rec.recommendation_id):
+                return existing                                 # idempotent re-proposal
             self._save(rec)
             self.audit.record(actor, "propose", "recommendation", rec.recommendation_id,
                               {"type": rec.rec_type.value, "sku": rec.internal_sku, "evidence": rec.evidence_ids})
             return rec
 
     def review(self, rec_id: str, reviewer: str, role: str, notes: str = "") -> Recommendation:
-        with self._lock:
+        with self._transaction():
             if role not in REVIEWER_ROLES:
                 raise NotAuthorized(f"Role '{role}' cannot review")
             rec = self.get(rec_id)
@@ -275,7 +295,7 @@ class RecommendationWorkflow:
             return rec
 
     def approve(self, rec_id: str, approver: str, role: str, ctx: SkuContext, notes: str = "") -> Recommendation:
-        with self._lock:
+        with self._transaction():
             if role not in APPROVER_ROLES:
                 self.audit.record(approver, "approval_denied", "recommendation", rec_id, {"role": role})
                 raise NotAuthorized(f"Role '{role}' cannot approve")
@@ -291,7 +311,7 @@ class RecommendationWorkflow:
             return rec
 
     def reject(self, rec_id: str, reviewer: str, role: str, reason: str) -> Recommendation:
-        with self._lock:
+        with self._transaction():
             if role not in REVIEWER_ROLES:
                 raise NotAuthorized(f"Role '{role}' cannot reject")
             if not reason:
@@ -302,7 +322,7 @@ class RecommendationWorkflow:
 
     def execute(self, rec_id: str, actor: str, idempotency_key: str, dry_run: bool = True) -> Dict[str, Any]:
         """Dry-run by default. A real write needs writes_enabled, a configured integration and an APPROVED recommendation."""
-        with self._lock:
+        with self._transaction():
             rec = self.get(rec_id)
             if idempotency_key in rec.executions:
                 return rec.executions[idempotency_key]
@@ -322,16 +342,17 @@ class RecommendationWorkflow:
             return result
 
     def record_outcome(self, rec_id: str, actor: str, measured: Dict[str, Any]) -> Recommendation:
-        with self._lock:
+        with self._transaction():
             rec = self.get(rec_id)
-            rec.outcome = measured
             self._move(rec, {RecStatus.ACTIONED}, RecStatus.MEASURED, actor, "measure", str(measured))
+            rec.outcome = measured
+            self._save(rec)
             return rec
 
     def expire_due(self) -> List[str]:
-        with self._lock:
+        with self._transaction():
             now, out = self._clock(), []
-            for rec in list(self._recs.values()):
+            for rec in self._all():
                 if rec.expires_at and now > rec.expires_at and rec.status not in TERMINAL:
                     self._expire(rec)
                     out.append(rec.recommendation_id)

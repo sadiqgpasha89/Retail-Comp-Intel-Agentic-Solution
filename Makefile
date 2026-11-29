@@ -31,8 +31,9 @@ dev: ## Run development server with hot-reload
 		--host 0.0.0.0 --port 8000 --reload \
 		--log-level debug
 
-run: ## Run production server
-	PYTHONPATH=src $(UVICORN) retail_intel.api.main:app \
+run: ## Run two workers that share one database file
+	@mkdir -p data
+	OBSERVATION_DB_PATH=$${OBSERVATION_DB_PATH:-./data/runtime.sqlite3} PYTHONPATH=src $(UVICORN) retail_intel.api.main:app \
 		--host 0.0.0.0 --port 8000 --workers 2
 
 # ─── Testing ─────────────────────────────────────────────────────────────────

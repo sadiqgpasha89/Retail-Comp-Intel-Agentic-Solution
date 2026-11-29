@@ -56,7 +56,7 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 **Context.** The plan wants separate raw-evidence, operational, analytical, vector and graph stores, and cloud providers behind interfaces, without making the graph or vector index the only record.
 **Decision.** Use stdlib SQLite (file or in-memory) for evidence, observations, recommendations and audit. The audit log depends on an `AuditSink` protocol; the workflow depends on the store through a narrow interface. The graph (NetworkX) and vector index (in-process) are derived and rebuildable.
 **Alternatives.** Postgres from day one (heavier local setup, no new guarantee at demo scale); BigQuery (needs cloud, not locally reproducible).
-**Consequences.** Zero-install local dev and trivial test isolation; SQLite triggers give cheap append-only enforcement. Not suitable for multi-worker or multi-node writes, no object storage for large evidence, no warehouse. Moving to Postgres/GCS/BigQuery means implementing the same protocols. Source registry, users and schedules are not yet persisted (B-02).
+**Consequences.** Zero-install local dev and trivial test isolation; SQLite triggers give cheap append-only enforcement. Processes on one machine share a file through transactions; not suitable for multi-node writes, no object storage for large evidence, no warehouse. Moving to Postgres/GCS/BigQuery means implementing the same protocols. Source registry, users and schedules are not yet persisted (B-02).
 **Status.** Accepted, partial.
 
 ## ADR-005: Immutable, provenance-carrying observations with "as of" queries
@@ -157,5 +157,5 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 | Safety | Dry-run default, policy gates, disabled writes | Unit and handler tests |
 | Compliance | Gate before storage; never-permitted set | Unit tests |
 | Honesty of reporting | ADR-010 | Unit tests; live eval |
-| Scalability | Single process today; queues/workers planned | None; no load test claim |
+| Scalability | Several workers on one machine share SQLite; one instance only | Two-process tests; no load test claim |
 | Security | OIDC tokens, route roles, state per tenant; see TSD section 9 | Tests with locally signed tokens; no real provider, no security review |

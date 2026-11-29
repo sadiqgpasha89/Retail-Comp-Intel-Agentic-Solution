@@ -39,6 +39,11 @@ variable "oidc_jwks_url" {
   type        = string
 }
 
+variable "observation_db_path" {
+  description = "Database file. It must be on durable storage that supports SQLite locks. A path on the container disk loses all records when the instance is replaced."
+  type        = string
+}
+
 variable "app_name" {
   description = "Application Name"
   type        = string
@@ -77,6 +82,11 @@ resource "google_cloud_run_v2_service" "default" {
   ingress  = "INGRESS_TRAFFIC_ALL"
 
   template {
+    # SQLite is shared by processes on one machine only.
+    scaling {
+      max_instance_count = 1
+    }
+
     containers {
       image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.repo.repository_id}/${var.app_name}:latest"
       
@@ -87,6 +97,7 @@ resource "google_cloud_run_v2_service" "default" {
           OIDC_ISSUER   = var.oidc_issuer
           OIDC_AUDIENCE = var.oidc_audience
           OIDC_JWKS_URL = var.oidc_jwks_url
+          OBSERVATION_DB_PATH = var.observation_db_path
         }
         content {
           name  = env.key

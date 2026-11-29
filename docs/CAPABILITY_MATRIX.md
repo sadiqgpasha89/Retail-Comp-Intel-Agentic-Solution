@@ -50,7 +50,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Tier 1 deterministic (GTIN checksum, exact keys, hard rules) | implemented | `datascience/tier1_rules/deterministic_engine.py`; `validate_gtin_checksum`; `test_deterministic_rules.py` | |
 | Tier 2 ML: candidate retrieval + pair scoring | mocked | `tier2_ml/bi_encoder.py`, `cross_encoder.py`, `feature_store.py` | Deterministic hashed embeddings and a heuristic scorer, not trained models. No BM25 lexical retrieval (B-08). Thresholds 0.92/0.65/0.40 are universal, not calibrated per category. The live route enforces them: no match is accepted below 0.65 (`tests/unit/test_routing_policy.py`) |
 | Tier 3 agentic arbitration | mocked | `agents/*`; LLM provider is simulated | Real provider path is configuration only; untested against a live model |
-| Tier 4 human review queue | partial | `hitl/review_queue.py`, `/api/v1/hitl/*`; `test_hitl_and_pipelines.py` | In-memory; no reviewer identity/permissions; no demo seeding any more |
+| Tier 4 human review queue | partial | `hitl/review_queue.py`, `/api/v1/hitl/*`; `test_hitl_and_pipelines.py` | Stored in the database; no reviewer identity; no demo seeding any more |
 | 8 explicit match classes | partial | `domain/match_classes.py` `MatchClass`; tests | **The live `/intelligence/analyze` path still emits its legacy verdicts** (`EXACT_MATCH`, `DIRECT_SUBSTITUTE`, `EQUIVALENT_PRIVATE_LABEL`, `UNFULFILLED_PHANTOM`, `HONEYPOT_TRAP`, `CONTRADICTORY_LISTING`, `NEEDS_REVIEW`, `NO_INTERNAL_EQUIVALENT`). The new classes are a tested library, not yet the pipeline output (B-09) |
 | Hard-conflict guard (pack size, model, capacity, generation, bundle) | implemented (library) | `detect_hard_conflicts`, `guard_auto_match`; tests | Same wiring gap as above |
 | Match decision record (evidence, tier, features, model version, override history) | partial | `MatchDecision`, `ReviewOverride` models | Not persisted; not produced by the pipeline (B-09) |
@@ -140,7 +140,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | Immutable raw evidence, content hash | implemented | `evidence` table, `put_evidence` | SQLite blob; no object storage provider (B-02) |
 | Normalized observations, history not overwritten | implemented | append-only `observation` table with triggers; deterministic IDs make re-import idempotent | |
 | Validate, deduplicate, quarantine | implemented | importer; tests | |
-| Operational DB for config/decisions | partial | SQLite `recommendation`, `audit_event` | Sources, users, schedules not persisted |
+| Operational DB for config/decisions | partial | SQLite: sources, review queue, catalogs, recommendations, audit; shared by workers on one machine (`tests/integration/test_durability.py`) | Users and schedules not stored; no multi-instance database |
 | Analytical warehouse | missing | none | BigQuery appears in config only |
 | Vector index | mocked | `FeatureStore` in-process | No persistence or versioned rebuild |
 | Knowledge graph | partial | NetworkX in-process; evidence per edge not stored | |
@@ -197,7 +197,7 @@ Maps every requirement in the implementation plan to what the repository actuall
 | ID | Item | Plan phase |
 |---|---|---|
 | B-01 | Auth follow-ups: dashboard login, a check against a real identity provider, persisted tenant and user administration | 1, 6 |
-| B-02 | Persist source registry and config; storage provider interfaces (object store, relational, analytical) | 1 |
+| B-02 | Multi-instance database; storage provider interfaces (object store, relational, analytical) | 1 |
 | B-03 | Queue + workers + scheduler for collection runs, with run history and status API | 2 |
 | B-04 | First real permitted source adapter (official API or partner feed) with contract tests | 2 |
 | B-05 | Prometheus/OpenTelemetry metrics for multi-worker deployments | 6 |

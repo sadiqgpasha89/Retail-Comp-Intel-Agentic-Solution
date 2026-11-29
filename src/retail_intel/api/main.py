@@ -2,15 +2,17 @@
 
 import asyncio
 import json
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
+from pydantic import BaseModel
 
 from retail_intel.core.config import settings
 from retail_intel.core.logging import configure_logging, get_logger
@@ -29,7 +31,7 @@ from retail_intel.datascience.tier2_ml.cross_encoder import CrossEncoderScorer
 from retail_intel.datascience.tier2_ml.anomaly_detector import PricingAnomalyDetector
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.agents.supervisor import SupervisorAgent
-from retail_intel.hitl.review_queue import HITLReviewQueue
+from retail_intel.hitl.review_queue import HITLReviewQueue, HITLTask
 from retail_intel.metrics.engine import MetricsEngine
 from retail_intel.mlops.drift_radar import DriftRadar
 
@@ -46,8 +48,8 @@ from retail_intel.api.routes.governance import router as governance_router
 from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
 from retail_intel.domain.recommendations import PolicyConfig, PolicyEngine, RecommendationWorkflow
-from retail_intel.domain.sources import SourceRegistry
-from retail_intel.domain.store import ObservationStore
+from retail_intel.domain.sources import CompetitorSource, SourceRegistry
+from retail_intel.domain.store import ObservationStore, is_ephemeral
 
 configure_logging(settings.log_level)
 logger = get_logger("api.main")
@@ -62,11 +64,32 @@ def _observation_db_path(tenant_id: str) -> str:
     return str(p.with_name(f"{p.stem}.{tenant_id}{p.suffix}"))
 
 
+class CatalogSnapshot(BaseModel):
+    version: str
+    internal: List[Dict[str, Any]]
+    competitor: List[Dict[str, Any]]
+    build_graph: bool = False  # add catalog nodes to the seed knowledge graph
+
+
+class CatalogVersion(BaseModel):
+    version: str
+
+
+def check_storage_settings() -> None:
+    """A production deployment must not lose its records at a restart."""
+    if settings.app_env.lower() == "production" and is_ephemeral(settings.observation_db_path):
+        raise RuntimeError("APP_ENV=production needs OBSERVATION_DB_PATH set to a database file on durable storage")
+
+
 class ApplicationState:
     """
     The service context of one tenant: catalogs, vector index, knowledge graph, review queue,
     metrics, observations, audit log, sources and recommendations. Nothing here is shared between
     tenants. Each FastAPI worker process owns its own instances in app.state.tenants.
+
+    The database is shared by the processes: catalogs, observations, audit log, sources, review queue
+    and recommendations. The vector index, GTIN index and graph are caches rebuilt from the catalog.
+    Metrics, drift statistics and fault simulations stay in one process and end with it.
     """
     def __init__(self, tenant_id: str = settings.tenant_id):
         self.tenant_id = tenant_id
@@ -88,14 +111,18 @@ class ApplicationState:
         self.anomaly_detector = PricingAnomalyDetector()
         self.tools = ToolRegistry()
         self.supervisor = SupervisorAgent(self.tools)
-        self.hitl_queue = HITLReviewQueue()
         self.metrics_engine = MetricsEngine()
         self.drift_radar = DriftRadar()
 
         # Governed domain layer: immutable observations, hash-chained audit, recommendation lifecycle.
         self.observations = ObservationStore(_observation_db_path(tenant_id))
         self.audit_log = AuditLog(sink=self.observations)      # append-only table, hash-chained
-        self.source_registry = SourceRegistry()
+        self.source_registry = SourceRegistry(self.observations.documents("source", CompetitorSource))
+        self.hitl_queue = HITLReviewQueue(
+            self.observations.documents("hitl_task", HITLTask), self.observations.transaction)
+        self._catalogs = self.observations.documents("catalog", CatalogSnapshot)
+        self._catalog_versions = self.observations.documents("catalog_version", CatalogVersion)
+        self.catalog_version: Optional[str] = None             # version that the caches were built from
         self.workflow = RecommendationWorkflow(
             audit=self.audit_log,
             policy=PolicyEngine(PolicyConfig(
@@ -108,8 +135,62 @@ class ApplicationState:
         )
 
 
+    def publish_catalog(self, internal: List[Dict[str, Any]], competitor: List[Dict[str, Any]],
+                        build_graph: bool = False) -> int:
+        """Makes a new catalog current for all processes. Returns the number of indexed internal products."""
+        snapshot = CatalogSnapshot(version=uuid.uuid4().hex, internal=internal, competitor=competitor,
+                                   build_graph=build_graph)
+        self._apply_catalog(snapshot)  # first, so that a catalog that cannot be indexed is never stored
+        with self.observations.transaction():
+            self._catalogs["current"] = snapshot
+            self._catalog_versions["current"] = CatalogVersion(version=snapshot.version)
+        return len(self.internal_records)
+
+    def refresh_catalog(self) -> None:
+        """Rebuilds the caches when another process published a newer catalog."""
+        stored = self._catalog_versions.get("current")
+        if stored and stored.version != self.catalog_version:
+            self._apply_catalog(self._catalogs["current"])
+
+    def _apply_catalog(self, snapshot: CatalogSnapshot) -> None:
+        self.catalog_version = None  # a failure below leaves the caches marked as stale
+        records = [self.normalizer.normalize_internal_product(item) for item in snapshot.internal]
+        competitor = {item["competitor_sku"]: item for item in snapshot.competitor}
+        self.internal_raw_list, self.internal_records = snapshot.internal, records
+        self.internal_dict = {r.sku: r for r in records}
+        self.competitor_raw_list, self.competitor_raw_dict = snapshot.competitor, competitor
+        self.rule_engine.build_gtin_index(records)
+        if records:
+            self.feature_store.index_internal_catalog(records)
+        self.tools.knowledge_graph.clear()
+        if snapshot.build_graph:
+            self._add_catalog_to_graph(snapshot)
+        self.catalog_version = snapshot.version
+
+    def _add_catalog_to_graph(self, snapshot: CatalogSnapshot) -> None:
+        graph = self.tools.knowledge_graph
+        for item in snapshot.internal:
+            graph.add_node(item["sku"], "Internal_SKU", {
+                "title": item["title"], "msrp": item["current_price"], "brand": item["brand"],
+                "category": item.get("canonical_category", "General"),
+            })
+            specs = item.get("specifications", {})
+            if oem_id := specs.get("oem_factory_id"):
+                graph.add_node(oem_id, "OEM_Factory", {
+                    "name": specs.get("oem_factory_name", oem_id), "region": specs.get("oem_region", "Global"),
+                })
+                graph.add_edge(item["sku"], oem_id, "MANUFACTURED_BY", {})
+        for item in snapshot.competitor:
+            graph.add_node(item["competitor_sku"], "Competitor_SKU", {
+                "title": item["title"], "effective_price": item["final_effective_price"],
+                "competitor": item["competitor_name"],
+            })
+            if oem_id := item.get("specifications", {}).get("oem_factory_id"):
+                graph.add_edge(item["competitor_sku"], oem_id, "MANUFACTURED_BY", {})
+
+
 async def load_tenant_states() -> Dict[str, ApplicationState]:
-    """Builds one isolated service context per tenant. Each loads its own copy of the bundled demo catalogs."""
+    """Builds one isolated service context per tenant. A stored catalog wins; a new database gets the demo catalog."""
     loop = asyncio.get_event_loop()
 
     def _load_json(path: Path) -> list:
@@ -123,24 +204,15 @@ async def load_tenant_states() -> Dict[str, ApplicationState]:
         state = ApplicationState(tenant_id)
 
         # Load catalogs asynchronously via executor to avoid blocking the event loop
-        # 1. Internal catalog
         internal_raw = await loop.run_in_executor(None, _load_json, settings.internal_catalog_path)
-        if internal_raw:
-            state.internal_raw_list = internal_raw
-            state.internal_records = [
-                state.normalizer.normalize_internal_product(item) for item in internal_raw
-            ]
-            state.internal_dict = {r.sku: r for r in state.internal_records}
-            state.rule_engine.build_gtin_index(state.internal_records)
-            state.feature_store.index_internal_catalog(state.internal_records)
-            logger.info("Internal catalog loaded", tenant=tenant_id, count=len(state.internal_records))
-
-        # 2. Competitor catalog
         competitor_raw = await loop.run_in_executor(None, _load_json, settings.competitor_catalog_path)
-        if competitor_raw:
-            state.competitor_raw_list = competitor_raw
-            state.competitor_raw_dict = {item["competitor_sku"]: item for item in competitor_raw}
-            logger.info("Competitor catalog loaded", tenant=tenant_id, count=len(state.competitor_raw_list))
+        with state.observations.transaction():  # one process seeds a new database
+            if "current" in state._catalog_versions:
+                state.refresh_catalog()
+            else:
+                state.publish_catalog(internal_raw, competitor_raw)
+        logger.info("Catalog loaded", tenant=tenant_id, internal=len(state.internal_records),
+                    competitor=len(state.competitor_raw_list))
 
         states[tenant_id] = state
     return states
@@ -150,6 +222,7 @@ async def load_tenant_states() -> Dict[str, ApplicationState]:
 async def lifespan(app: FastAPI):
     """Configures login, then loads tenant data on startup; shuts down on exit."""
     app.state.authenticator = build_authenticator(settings)  # startup fails when login is not configured
+    check_storage_settings()
 
     logger.info("Initialising Retail Competitor Intelligence Platform", mode=settings.execution_mode.value)
     app.state.tenants = await load_tenant_states()
@@ -157,6 +230,11 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down Retail Competitor Intelligence Platform.")
+
+
+async def refresh_tenant_catalog(request: Request) -> None:
+    """Runs after authentication, on the event loop, so that no handler runs while the caches change."""
+    request.state.app_state.refresh_catalog()
 
 
 def create_app() -> FastAPI:
@@ -184,7 +262,7 @@ def create_app() -> FastAPI:
         intelligence_router, catalog_router, metrics_router, drift_router, hitl_router,
         graph_router, pipelines_router, recommendations_router, chaos_router, governance_router,
     ):
-        _app.include_router(router, dependencies=[Depends(authenticate)])
+        _app.include_router(router, dependencies=[Depends(authenticate), Depends(refresh_tenant_catalog)])
 
     # 4. Static files & Jinja2 templates
     frontend_dir = Path(__file__).resolve().parent.parent.parent / "frontend"

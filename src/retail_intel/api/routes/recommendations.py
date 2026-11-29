@@ -153,9 +153,7 @@ async def get_merchandising_recommendations(
         ds = gen.generate_large_scale_dataset(20000)
         internal = ds["internal_catalog"]
         competitor = ds["competitor_catalog"]
-        state.internal_raw_list = internal
-        state.competitor_raw_list = competitor
-        state.competitor_raw_dict = {c["competitor_sku"]: c for c in competitor}
+        state.publish_catalog(internal, competitor)
 
     summary = recommendation_engine.generate_recommendations(internal, competitor)
     _register(state, summary.top_actions)
@@ -186,9 +184,7 @@ async def get_executive_kpis(request: Request):
         ds = gen.generate_large_scale_dataset(20000)
         internal = ds["internal_catalog"]
         competitor = ds["competitor_catalog"]
-        state.internal_raw_list = internal
-        state.competitor_raw_list = competitor
-        state.competitor_raw_dict = {c["competitor_sku"]: c for c in competitor}
+        state.publish_catalog(internal, competitor)
 
     summary = recommendation_engine.generate_recommendations(internal, competitor)
 
