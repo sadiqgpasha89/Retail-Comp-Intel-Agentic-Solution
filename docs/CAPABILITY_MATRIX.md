@@ -153,10 +153,10 @@ Maps every requirement in the implementation plan to what the repository actuall
 |---|---|---|
 | FastAPI preserved, versioned routes | implemented | `/api/v1/*` |
 | Async workers/queues for collection | implemented | Database queue with leases | One machine |
-| Local Docker dev | partial | `docker/` files updated; image build not run in the sandbox |
+| Local Docker dev | partial | CI builds the image from `runtime.lock` and checks `/health`; the compose profile needs a real identity provider |
 | Cloud profile | partial | `deploy/gcp` (Cloud Run + Artifact Registry) and `deploy/aws` (App Runner + ECR) terraform; **never applied or validated**. Pub/Sub, BigQuery, Spanner, Vertex AI are named in config but neither provisioned nor wired |
 | Provider interfaces for storage/streaming/secrets | partial | `ExecutionMode` switch; no secrets-manager integration |
-| Pinned dependencies | partial | Lower bounds in `pyproject.toml`; no lock file (B-15) |
+| Pinned dependencies | implemented | Hashed lock files in `requirements/`, checked by CI; update process in the README |
 
 ## 8. Security and responsible use
 
@@ -209,7 +209,6 @@ Maps every requirement in the implementation plan to what the repository actuall
 | B-12 | Rolling price baseline for PSI instead of the bundled demo list | 3 |
 | B-13 | Scheduled reports and CSV/XLSX/PDF export | 5 |
 | B-14 | Load `configs/category_weights.yaml` (currently unused) or delete it | 3 |
-| B-15 | Dependency lock file; CI running the full suite with real packages | 6 |
 | B-18 | Stronger content screening (more languages, a classifier), and network-level URL checks with the first real adapter | 4, 8 |
 | B-17 | Deployment validation, load tests, backup/restore drill, security review | 6 |
 
@@ -217,14 +216,17 @@ Maps every requirement in the implementation plan to what the repository actuall
 
 ## Test evidence
 
-Run in a network-less sandbox, with local import shims (kept outside the repository) standing in for `fastapi`, `structlog`, `pydantic_settings`, `starlette` and `tenacity`, plus an asyncio marker shim.
+`scripts/ci.sh` with the packages of `requirements/dev.lock`, run on Linux with Python 3.10, 3.11, 3.12 and 3.13. CI publishes the results of each pull request.
 
-| Suite | Result | Notes |
-|---|---|---|
-| `tests/unit` (incl. `tests/unit/domain`) | **101 passed** | Domain layer 71 tests, plus 8 route-handler tests (handlers called directly) |
-| `scripts/run_golden_eval.py` | **5/8 (62.5%)** | Live pipeline, no oracle; the misses are named above |
-| `ruff check --select F,E9` | clean | Full default ruleset reports many pre-existing style findings; not addressed |
-| `tests/integration`, `tests/edge_case`, `tests/performance` | **not run** | Need `TestClient` and the real packages. Integration tests were updated for the new lifecycle but are unexecuted |
-| Docker build, terraform, frontend in a browser | **not run** | |
+| Check | Result |
+|---|---|
+| `tests/unit` (incl. `tests/unit/domain`) | **197 passed** |
+| `tests/integration` (real ASGI app; some tests start real server processes) | **414 passed**, 2 skipped (one needs a live model key) |
+| `tests/edge_case` | **5 passed** |
+| `tests/performance` (smoke bounds on demo data, no production claim) | **3 passed** |
+| Line and branch coverage | matching 94%, governance 90%, security 98%, policy 94%, total 92% |
+| `ruff check` and `ruff format --check` | clean (rules in `pyproject.toml`: E4, E7, E9, F, W, B, I) |
+| `scripts/run_golden_eval.py` (reported, not a gate) | **5/8 (62.5%)**, the misses are named above |
+| Terraform | **not run** |
 
-Reproduce with real dependencies: `make install && make test`. Domain tests alone need only `pydantic`: `make test-domain`.
+Reproduce: `make install && make ci`.

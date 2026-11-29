@@ -1,7 +1,8 @@
 """Unit tests for MLOps Drift Radar (PSI, Wasserstein, Page-Hinkley)."""
 
-import pytest
 import numpy as np
+import pytest
+
 from retail_intel.mlops.drift_radar import DriftRadar, PageHinkleyTest
 
 

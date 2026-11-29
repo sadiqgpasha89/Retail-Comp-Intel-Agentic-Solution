@@ -11,10 +11,9 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Layer 1: runtime dependencies only (cached until requirements.txt changes)
-COPY requirements.txt ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+# Layer 1: the locked runtime dependencies only (cached until the lock changes)
+COPY requirements/runtime.lock ./requirements/
+RUN pip install --no-cache-dir --require-hashes -r requirements/runtime.lock
 
 # Layer 2: application source, seed fixtures and config
 COPY src/ ./src/

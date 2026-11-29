@@ -16,7 +16,7 @@ from retail_intel.collection.partner_feed import FeedError, PartnerFeedAdapter, 
 from retail_intel.core.config import settings
 from retail_intel.core.logging import get_logger
 from retail_intel.domain.observations import CollectionMethod
-from retail_intel.domain.sources import ComplianceError, ComplianceGate, CompetitorSource, SourceType, import_listings
+from retail_intel.domain.sources import CompetitorSource, ComplianceError, ComplianceGate, SourceType, import_listings
 
 logger = get_logger("collection.runs")
 

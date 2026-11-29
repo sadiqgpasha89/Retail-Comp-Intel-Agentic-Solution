@@ -5,6 +5,7 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,40 +16,35 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
 
-from retail_intel.core.config import settings
-from retail_intel.core.logging import configure_logging, get_logger
+from retail_intel.agents.supervisor import SupervisorAgent
+from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
 from retail_intel.api.auth import DemoAuthenticator, authenticate, build_authenticator
 from retail_intel.api.middleware import CorrelationIDMiddleware
+from retail_intel.api.routes.catalog import router as catalog_router
+from retail_intel.api.routes.chaos import router as chaos_router
+from retail_intel.api.routes.collection import router as collection_router
+from retail_intel.api.routes.drift import router as drift_router
+from retail_intel.api.routes.governance import router as governance_router
+from retail_intel.api.routes.graph import router as graph_router
+from retail_intel.api.routes.hitl import router as hitl_router
+from retail_intel.api.routes.intelligence import router as intelligence_router
+from retail_intel.api.routes.metrics import router as metrics_router
+from retail_intel.api.routes.pipelines import router as pipelines_router
+from retail_intel.api.routes.recommendations import router as recommendations_router
 from retail_intel.api.schemas import HealthResponse
+from retail_intel.core.config import settings
+from retail_intel.core.logging import configure_logging, get_logger
+from retail_intel.data_engineering.feature_store.feature_store import FeatureStore
 from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPipeline
 from retail_intel.data_engineering.normalization.normalization_pipeline import (
     NormalizationPipeline,
     NormalizedProductRecord,
 )
-from retail_intel.data_engineering.feature_store.feature_store import FeatureStore
 from retail_intel.data_engineering.stream.stream_broker import StreamBroker
 from retail_intel.datascience.tier1_rules.deterministic_engine import DeterministicRuleEngine
+from retail_intel.datascience.tier2_ml.anomaly_detector import PricingAnomalyDetector
 from retail_intel.datascience.tier2_ml.bi_encoder import BiEncoderCandidateRetriever
 from retail_intel.datascience.tier2_ml.cross_encoder import CrossEncoderScorer
-from retail_intel.datascience.tier2_ml.anomaly_detector import PricingAnomalyDetector
-from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
-from retail_intel.agents.supervisor import SupervisorAgent
-from retail_intel.hitl.review_queue import HITLReviewQueue, HITLTask
-from retail_intel.metrics.engine import MetricsEngine
-from retail_intel.mlops.drift_radar import DriftRadar
-
-from retail_intel.api.routes.intelligence import router as intelligence_router
-from retail_intel.api.routes.catalog import router as catalog_router
-from retail_intel.api.routes.metrics import router as metrics_router
-from retail_intel.api.routes.drift import router as drift_router
-from retail_intel.api.routes.hitl import router as hitl_router
-from retail_intel.api.routes.graph import router as graph_router
-from retail_intel.api.routes.pipelines import router as pipelines_router
-from retail_intel.api.routes.recommendations import router as recommendations_router
-from retail_intel.api.routes.chaos import router as chaos_router
-from retail_intel.api.routes.governance import router as governance_router
-from retail_intel.api.routes.collection import router as collection_router
-from decimal import Decimal
 from retail_intel.domain.audit import AuditLog
 from retail_intel.domain.economics import SkuEconomics, SkuEconomicsInput, unit_cost
 from retail_intel.domain.listing_price import PriceQuote, QuoteRequest, quote_listing
@@ -58,6 +54,9 @@ from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.recommendations import PolicyConfig, PolicyEngine, RecommendationWorkflow
 from retail_intel.domain.sources import CompetitorSource, SourceRegistry
 from retail_intel.domain.store import ObservationStore, is_ephemeral
+from retail_intel.hitl.review_queue import HITLReviewQueue, HITLTask
+from retail_intel.metrics.engine import MetricsEngine
+from retail_intel.mlops.drift_radar import DriftRadar
 
 configure_logging(settings.log_level)
 logger = get_logger("api.main")

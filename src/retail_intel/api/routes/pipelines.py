@@ -2,15 +2,16 @@
 
 import time
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Request
 
-from retail_intel.core.logging import get_logger
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
 from retail_intel.api.auth import can_administer
 from retail_intel.api.dependencies import get_app_state
-from retail_intel.llmops.golden_eval import GoldenBenchmarkRunner, BenchmarkRunReport
+from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
 from retail_intel.datascience.recommendation_engine import recommendation_engine
+from retail_intel.llmops.golden_eval import BenchmarkRunReport, GoldenBenchmarkRunner
 
 logger = get_logger("api.routes.pipelines")
 router = APIRouter(prefix="/api/v1/pipelines", tags=["pipelines"])

@@ -55,7 +55,9 @@ def main():
 async def _run_live(runner, benchmarks):
     """Run each benchmark SKU through the real analysis path (no oracle decisions)."""
     from types import SimpleNamespace
+
     from fastapi import HTTPException
+
     from retail_intel.api.main import load_tenant_states
     from retail_intel.api.routes.intelligence import analyze_competitor_sku
     from retail_intel.api.schemas import IntelligenceRequest

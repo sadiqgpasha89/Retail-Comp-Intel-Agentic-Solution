@@ -1,7 +1,8 @@
 """Unit tests for 5-Plane Metrics Engine."""
 
 import pytest
-from retail_intel.metrics.engine import MetricsEngine, Comprehensive5PlaneMetrics
+
+from retail_intel.metrics.engine import Comprehensive5PlaneMetrics, MetricsEngine
 
 
 @pytest.mark.unit

@@ -10,8 +10,8 @@ from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.api.routes.intelligence import analyze_competitor_sku
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
-from retail_intel.domain.listing_signals import ListingSignals
 from retail_intel.datascience.tier2_ml.cross_encoder import CrossEncoderScorer, DecisionSplit
+from retail_intel.domain.listing_signals import ListingSignals
 
 pytestmark = pytest.mark.unit
 

@@ -1,11 +1,12 @@
 """Unit tests for Normalization Pipeline (GTIN, units, GPC ontology)."""
 
 import pytest
+
+from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPayload
 from retail_intel.data_engineering.normalization.normalization_pipeline import (
     NormalizationPipeline,
     NormalizedProductRecord,
 )
-from retail_intel.data_engineering.ingestion.ingestion_pipeline import IngestionPayload
 
 
 @pytest.mark.unit

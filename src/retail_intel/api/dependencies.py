@@ -1,6 +1,7 @@
 """FastAPI dependency injection — replaces unsafe global app_state singleton pattern."""
 
 from typing import TYPE_CHECKING
+
 from fastapi import Request
 
 if TYPE_CHECKING:

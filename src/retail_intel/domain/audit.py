@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import threading
+import uuid
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any, ContextManager, Dict, List, Optional, Protocol
-import uuid
 
 from pydantic import BaseModel, Field
 

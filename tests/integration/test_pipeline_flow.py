@@ -1,12 +1,13 @@
 """Integration tests for end-to-end data pipeline: Ingest -> Normalize -> Vector Search -> Tri-Tier Split."""
 
 import pytest
-from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizationPipeline
+
+from retail_intel.agents.supervisor import SupervisorAgent
 from retail_intel.data_engineering.feature_store.feature_store import FeatureStore
+from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizationPipeline
 from retail_intel.datascience.tier1_rules.deterministic_engine import DeterministicRuleEngine
 from retail_intel.datascience.tier2_ml.bi_encoder import BiEncoderCandidateRetriever
 from retail_intel.datascience.tier2_ml.cross_encoder import CrossEncoderScorer, DecisionSplit
-from retail_intel.agents.supervisor import SupervisorAgent
 
 
 @pytest.mark.integration

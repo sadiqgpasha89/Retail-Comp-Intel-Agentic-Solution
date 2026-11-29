@@ -7,7 +7,7 @@ name = "retail-comp-intel-agentic"
 version = "1.2.0"
 description = "AURORA: retail competitor intelligence with hybrid (rules, ML, agents, human) product matching, promotion-adjusted pricing and governed recommendations"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 license = {text = "Apache-2.0"}
 authors = [
     {name = "Sadiq G Pasha"}
@@ -47,7 +47,10 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.1.0",
+    "pytest-timeout>=2.3.0",
     "httpx>=0.27.0",
+    "ruff>=0.17,<0.18",   # a new formatter version is a deliberate update
+    "uv>=0.13",           # builds the lock files
 ]
 
 gcp = [
@@ -70,12 +73,15 @@ minversion = "7.0"
 addopts = "-ra -q --strict-markers"
 testpaths = ["tests"]
 # src/ on pythonpath so `import retail_intel` resolves without editable install
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+asyncio_default_fixture_loop_scope = "function"
+timeout = 120
 markers = [
     "unit: Unit tests",
     "integration: Integration tests",
     "edge_case: Edge case matrix tests",
     "performance: Latency and throughput SLA benchmark tests",
+    "load: Heavier load tests; run only with RUN_LOAD=1",
     "live_model: Calls the real Gemini API; runs only with RUN_GEMINI_LIVE=1",
 ]
 
@@ -88,3 +94,11 @@ target-version = "py310"
 select = ["E4", "E7", "E9", "F", "W", "B", "I"]
 # B008: FastAPI declares dependencies as argument defaults. B904/B905: style only.
 ignore = ["B008", "B904", "B905"]
+
+[tool.coverage.run]
+source = ["retail_intel"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

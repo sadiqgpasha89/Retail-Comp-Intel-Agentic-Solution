@@ -6,6 +6,7 @@ no cost, volume, elasticity or advertised-price floor is assumed.
 
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 from retail_intel.core.config import settings
@@ -141,7 +142,7 @@ class RecommendationEngine:
             cost = unit_cost(internal_item, record, max_age)
             cogs = None if cost.unit_cost is None else float(cost.unit_cost)
 
-            def margin_pct(price: float) -> Optional[float]:
+            def margin_pct(price: float, cogs: Optional[float] = cogs) -> Optional[float]:
                 if cogs is None or price <= 0:
                     return None
                 return round((price - cogs) / price * 100, 1)
@@ -178,7 +179,7 @@ class RecommendationEngine:
                 projected_margin_pct=margin_pct(int_price),
             )
 
-            def add(action_type: str, urgency: str, **fields: Any) -> None:
+            def add(action_type: str, urgency: str, common: Dict[str, Any] = common, **fields: Any) -> None:
                 actions.append(
                     MerchandisingAction(
                         recommendation_id=f"REC-{len(actions) + 1:04d}",

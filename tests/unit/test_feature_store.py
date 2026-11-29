@@ -1,7 +1,8 @@
 """Unit tests for Feature Store and Multimodal Vector Generation."""
 
-import pytest
 import numpy as np
+import pytest
+
 from retail_intel.data_engineering.feature_store.feature_store import FeatureStore
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 

@@ -1,7 +1,7 @@
 """Unit tests for the Retail Merchandising & Pricing Recommendation Engine."""
 
-from retail_intel.datascience.recommendation_engine import RecommendationEngine, RecommendationsSummary
 from retail_intel.data_engineering.dataset_generator import DatasetGenerator
+from retail_intel.datascience.recommendation_engine import RecommendationEngine, RecommendationsSummary
 
 
 def test_recommendation_engine_generation():

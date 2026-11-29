@@ -1,18 +1,18 @@
 """retail_intel.core package."""
 
-from retail_intel.core.config import settings, ExecutionMode
-from retail_intel.core.logging import get_logger, configure_logging, correlation_id_var
+from retail_intel.core.config import ExecutionMode, settings
 from retail_intel.core.exceptions import (
-    RetailIntelException,
-    IngestionError,
-    NormalizationError,
-    DriftThresholdExceededError,
-    AmbiguousMatchError,
-    PhantomStockDetectedError,
-    HoneypotDetectedError,
-    MultimodalClashError,
     AgentBudgetExceededError,
+    AmbiguousMatchError,
+    DriftThresholdExceededError,
+    HoneypotDetectedError,
+    IngestionError,
+    MultimodalClashError,
+    NormalizationError,
+    PhantomStockDetectedError,
+    RetailIntelException,
 )
+from retail_intel.core.logging import configure_logging, correlation_id_var, get_logger
 
 __all__ = [
     "settings",

@@ -1,14 +1,15 @@
 """HITL controller: review queue and analyst decision submissions."""
 
 from typing import List, Optional
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, Request
 
-from retail_intel.core.logging import get_logger
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+
 from retail_intel.api.auth import Principal, can_analyze, can_read
 from retail_intel.api.dependencies import get_app_state
+from retail_intel.core.logging import get_logger
 from retail_intel.domain.match_classes import PRICE_COMPARABLE, MatchClass
-from retail_intel.hitl.review_queue import HITLTask, HITLDecision
+from retail_intel.hitl.review_queue import HITLDecision, HITLTask
 
 logger = get_logger("api.routes.hitl")
 router = APIRouter(prefix="/api/v1/hitl", tags=["hitl"])

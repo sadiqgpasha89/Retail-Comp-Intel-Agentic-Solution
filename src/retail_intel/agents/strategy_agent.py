@@ -5,10 +5,10 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
-from retail_intel.core.config import settings
-from retail_intel.core.logging import get_logger
 from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
+from retail_intel.core.config import settings
+from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.domain.availability import AvailabilityState
 from retail_intel.domain.economics import configured_floor, lowest_allowed_price

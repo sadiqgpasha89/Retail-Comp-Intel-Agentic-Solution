@@ -8,8 +8,8 @@ import pytest
 
 from retail_intel.agents.matcher_agent import MatcherAgent
 from retail_intel.agents.tools.tool_registry import ToolRegistry
-from retail_intel.api.routes.intelligence import analyze_competitor_sku
 from retail_intel.api.main import load_tenant_states
+from retail_intel.api.routes.intelligence import analyze_competitor_sku
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.core.config import settings
 from retail_intel.core.providers import BaseLLMProvider, GeminiLLMProvider, get_llm_provider
@@ -127,7 +127,10 @@ async def test_the_hourly_budget_stops_calls_and_then_recovers(monkeypatch):
     provider = Fake(_answer())
     agent = MatcherAgent(ToolRegistry(), llm_provider=provider)
     agent.arbiter._clock = lambda: now[0]
-    run = lambda: agent.arbitrate_match(_record(), _record(), initial_tau=0.8)
+
+    def run():
+        return agent.arbitrate_match(_record(), _record(), initial_tau=0.8)
+
     assert (await run()).llm.status == "used"
     assert (await run()).llm.status == "budget_exhausted"
     assert len(provider.prompts) == 1

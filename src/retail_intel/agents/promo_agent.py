@@ -5,9 +5,9 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
-from retail_intel.core.logging import get_logger
 from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
+from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.domain.listing_price import PriceQuote
 from retail_intel.domain.pricing import OfferType

@@ -6,13 +6,13 @@ from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from retail_intel.core.config import settings
-from retail_intel.core.logging import get_logger
 from retail_intel.agents.boundary import prepare
-from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.agents.matcher_agent import MatcherAgent, MatcherResolution
 from retail_intel.agents.promo_agent import PromoAgent, PromoDissectionResult
-from retail_intel.agents.strategy_agent import StrategyAgent, StrategicHypothesis
+from retail_intel.agents.strategy_agent import StrategicHypothesis, StrategyAgent
+from retail_intel.agents.tools.tool_registry import ToolRegistry
+from retail_intel.core.config import settings
+from retail_intel.core.logging import get_logger
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 
 logger = get_logger("agents.supervisor")

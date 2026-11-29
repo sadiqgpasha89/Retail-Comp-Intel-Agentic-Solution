@@ -1,6 +1,7 @@
 """Pydantic request/response schemas for the Retail Competitor Intelligence API."""
 
 from typing import List, Optional, Set
+
 from pydantic import BaseModel, Field
 
 from retail_intel.domain.pricing import Condition

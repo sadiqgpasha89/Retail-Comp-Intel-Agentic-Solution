@@ -1,0 +1,7 @@
+# Actions are pinned to commits; this proposes the updates. Python pins change through scripts/lock.sh.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

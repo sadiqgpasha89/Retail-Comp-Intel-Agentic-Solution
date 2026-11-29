@@ -15,7 +15,7 @@ from typing import Any, Dict, Iterator, List, MutableMapping, Optional, Tuple, T
 
 from pydantic import BaseModel
 
-from retail_intel.domain.audit import AuditEvent, GENESIS_HASH
+from retail_intel.domain.audit import GENESIS_HASH, AuditEvent
 from retail_intel.domain.observations import CollectionMethod, Observation, QualityFlag, canonical_json, sha256_hex
 
 _SCHEMA = """

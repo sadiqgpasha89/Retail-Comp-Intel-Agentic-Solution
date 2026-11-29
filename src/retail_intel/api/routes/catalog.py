@@ -4,9 +4,9 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from retail_intel.core.logging import get_logger
 from retail_intel.api.auth import can_read
 from retail_intel.api.dependencies import get_app_state
+from retail_intel.core.logging import get_logger
 from retail_intel.domain.listing_price import listing_availability
 from retail_intel.domain.listing_signals import ListingSignals
 

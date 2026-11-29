@@ -20,8 +20,8 @@ from retail_intel.core.logging import get_logger
 from retail_intel.domain.economics import SkuEconomics, SkuEconomicsInput
 from retail_intel.domain.pricing import FxRates
 from retail_intel.domain.sources import (
-    ComplianceError,
     CompetitorSource,
+    ComplianceError,
     ComplianceGate,
     import_listings,
 )
