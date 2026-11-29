@@ -16,6 +16,7 @@ from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.datascience.tier1_rules.deterministic_engine import RuleResolution
 from retail_intel.datascience.tier2_ml.cross_encoder import DecisionSplit
+from retail_intel.agents.boundary import content_flags
 from retail_intel.agents.llm_arbiter import LLMInvocation
 from retail_intel.agents.supervisor import ComprehensiveAgentIntelligence
 from retail_intel.domain.match_classes import (
@@ -60,6 +61,17 @@ def _finalize(state, comp_rec, response: Dict[str, Any], tier: MatchTier, candid
             response["verdict"] = "NEEDS_REVIEW"  # older clients must not read a blocked result as a match
             response["reasoning"] = "Hard conflicts block an automatic match: " + "; ".join(
                 f"{c.field} ({c.ours} / {c.theirs})" for c in conflicts)
+
+    # Quarantine: a record with hostile or unapproved content never gives an accepted match.
+    flags = content_flags(comp_rec, candidate)
+    if flags and match_class != MatchClass.NO_MATCH:
+        match_class = MatchClass.NEEDS_REVIEW
+        response["verdict"] = "NEEDS_REVIEW" if verdict not in WARNING_VERDICTS else verdict
+        response["reasoning"] = "Listing content needs review: " + ", ".join(flags)
+        agentic_evidence = None
+        if response.get("agentic_intelligence"):
+            response["agentic_intelligence"] = None
+    response["content_flags"] = flags
 
     matched = candidate is not None and match_class != MatchClass.NO_MATCH
     decision = MatchDecision(

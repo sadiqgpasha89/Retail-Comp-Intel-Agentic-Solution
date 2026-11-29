@@ -86,6 +86,9 @@ class AppSettings(BaseSettings):
     llm_max_attempts: int = Field(default=2, ge=1, le=5)
     llm_max_output_tokens: int = Field(default=512, ge=64, le=8192)
     llm_max_calls_per_hour: int = Field(default=100, ge=0)    # per tenant and server process
+    # Domains that listing URLs and tool destinations may use, comma-separated; subdomains are included.
+    # The default, the reserved ".example" domain, covers the demo catalog only.
+    tool_allowed_domains: str = "example"
     agent_max_iterations: int = 6
     agent_step_budget: int = 10
 
@@ -147,6 +150,10 @@ class AppSettings(BaseSettings):
         if bad:
             raise ValueError(f"Tenant IDs may use a-z, 0-9, '_' and '-' only: {bad}")
         return ids
+
+    @property
+    def approved_url_domains(self) -> list[str]:
+        return [d.strip().lower().strip(".") for d in self.tool_allowed_domains.split(",") if d.strip(". ")]
 
     @property
     def allowed_origins_list(self) -> list[str]:

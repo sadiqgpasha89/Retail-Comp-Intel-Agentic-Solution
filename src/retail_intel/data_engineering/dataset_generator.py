@@ -352,7 +352,8 @@ class DatasetGenerator:
                 "pack_size": pack_size,
                 "stock_status": stock_status,
                 "fulfillment_latency_days": latency,
-                "pdp_url": f"https://{comp_domain}/pdp/{comp_sku.lower()}",
+                # Synthetic pages use the reserved ".example" domain, never a real retailer's site.
+                "pdp_url": f"https://{comp_domain.rsplit('.', 1)[0]}.example/pdp/{comp_sku.lower()}",
                 "image_url": f"/static/images/comp_{comp_sku.lower()}.jpg",
                 "specifications": comp_specs,
                 "customer_reviews_summary": "Customer verified authentic shipment.",

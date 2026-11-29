@@ -130,6 +130,8 @@ Diagrams: [system context](../diagrams/rendered/01-system-context.svg) · [compo
 **Consequences.** Heuristic, not a guarantee. The scanner currently runs on the importer path only; the agents do not yet call it. Tool allow-listing and argument validation are also outstanding (B-18).
 **Status.** Accepted, partial.
 
+**Update.** The same scan now runs at one agent boundary (`agents/boundary.py`), URLs have an allow-list, and tools have strict schemas and per-agent permissions.
+
 ## ADR-016: Route the live pipeline through the new match classes
 
 **Context.** The live `/intelligence/analyze` still returns legacy verdict strings, so the hard-conflict guard, the eight classes and persisted decision records are not on the main path.

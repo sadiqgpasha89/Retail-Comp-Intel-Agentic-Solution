@@ -13,6 +13,7 @@ from retail_intel.api.main import load_tenant_states
 from retail_intel.api.schemas import IntelligenceRequest
 from retail_intel.core.config import settings
 from retail_intel.core.providers import BaseLLMProvider, GeminiLLMProvider, get_llm_provider
+from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 from retail_intel.llmops.prompts import PromptRegistry
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
@@ -40,8 +41,10 @@ class Fake(BaseLLMProvider):
 
 def _record(title="Office chair", oem=None, **raw):
     specs = {"oem_factory_id": oem} if oem else {}
-    return SimpleNamespace(
-        sku="C-1", title_clean=title, brand_clean="b", pack_size=1, image_url=None, effective_price=10.0,
+    return NormalizedProductRecord(
+        source_id="c", sku="C-1", title_clean=title, brand_clean="b", gpc_category_code="1", gpc_category_name="n",
+        base_price=10.0, effective_price=10.0, unit_price=10.0, unit_measure_standard="count", pack_size=1,
+        stock_status="IN_STOCK", fulfillment_latency_days=1, image_url="", pdp_url="",
         normalized_attributes=specs, raw_payload_ref={"title": title, "specifications": specs, **raw})
 
 
@@ -119,7 +122,7 @@ async def test_low_scores_and_rule_contradictions_do_not_call_the_model():
     assert (await _match(provider, tau=0.6499)).llm.status == "skipped_below_threshold"
     clash = _record("Jacket 2026 pack", ocr="2024")
     agent = MatcherAgent(ToolRegistry(), llm_provider=provider)
-    agent.tools.ocr_nutrition_or_specs_panel = lambda *a: {"detected_text": "2024"}
+    agent.tools.ocr_nutrition_or_specs_panel = lambda **a: {"detected_text": "2024"}
     result = await agent.arbitrate_match(clash, _record(), initial_tau=0.9)
     assert (result.match_type, result.llm.status) == ("CONTRADICTORY_LISTING", "skipped_rule_contradiction")
     assert provider.prompts == []

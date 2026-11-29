@@ -93,7 +93,8 @@ class MatcherArbiter:
         if rule_match_type == "CONTRADICTORY_LISTING":
             return fallback("skipped_rule_contradiction")  # no proposal may remove this finding
         texts = [_listing_text(competitor), _listing_text(candidate)]
-        if should_quarantine(*texts).suspicious:
+        flagged = competitor.content_flags or candidate.content_flags
+        if flagged or should_quarantine(*texts).suspicious:
             return fallback("blocked_suspicious_content")
 
         prompt = "\n".join([

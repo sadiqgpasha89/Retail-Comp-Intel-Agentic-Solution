@@ -5,6 +5,7 @@ from typing import List
 from pydantic import BaseModel, Field
 
 from retail_intel.core.logging import get_logger
+from retail_intel.agents.boundary import prepare
 from retail_intel.agents.tools.tool_registry import ToolRegistry
 from retail_intel.data_engineering.normalization.normalization_pipeline import NormalizedProductRecord
 
@@ -44,11 +45,13 @@ class StrategyAgent:
         internal_cogs: float = 100.0,
     ) -> StrategicHypothesis:
         """Evaluates causal competitor intent and margin trade-offs."""
+        competitor_rec, internal_rec = prepare(competitor_rec), prepare(internal_rec)
         tools_executed = []
 
         # 1. Verify Fulfillment Viability
         tools_executed.append("verify_fulfillment_inventory")
-        fulfill_check = self.tools.verify_fulfillment_inventory(
+        fulfill_check = self.tools.call(
+            "strategy", "verify_fulfillment_inventory",
             competitor_sku=competitor_rec.sku,
             latency_days=competitor_rec.fulfillment_latency_days,
             stock_status=competitor_rec.stock_status,

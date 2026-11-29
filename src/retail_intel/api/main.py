@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
@@ -29,7 +29,7 @@ from retail_intel.datascience.tier1_rules.deterministic_engine import Determinis
 from retail_intel.datascience.tier2_ml.bi_encoder import BiEncoderCandidateRetriever
 from retail_intel.datascience.tier2_ml.cross_encoder import CrossEncoderScorer
 from retail_intel.datascience.tier2_ml.anomaly_detector import PricingAnomalyDetector
-from retail_intel.agents.tools.tool_registry import ToolRegistry
+from retail_intel.agents.tools.tool_registry import ToolRegistry, ToolRejected
 from retail_intel.agents.supervisor import SupervisorAgent
 from retail_intel.hitl.review_queue import HITLReviewQueue, HITLTask
 from retail_intel.metrics.engine import MetricsEngine
@@ -276,6 +276,11 @@ def create_app() -> FastAPI:
         graph_router, pipelines_router, recommendations_router, chaos_router, governance_router,
     ):
         _app.include_router(router, dependencies=[Depends(authenticate), Depends(refresh_tenant_catalog)])
+
+    @_app.exception_handler(ToolRejected)
+    async def tool_rejected(request: Request, exc: ToolRejected):
+        """Listing values that no tool accepts (for example a negative price) are an input error."""
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     # 4. Static files & Jinja2 templates
     frontend_dir = Path(__file__).resolve().parent.parent.parent / "frontend"

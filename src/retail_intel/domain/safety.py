@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import List
+from typing import Iterable, List
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -34,7 +35,9 @@ class ScanResult(BaseModel):
 
 
 def scan_untrusted_text(text: str) -> ScanResult:
-    reasons = [name for name, pat in _PATTERNS if pat.search(text)]
+    # Also scan the normalised text, so that full-width or zero-width characters cannot hide an instruction.
+    forms = (text, clean_text(text, max_chars=len(text) * 4))
+    reasons = [name for name, pat in _PATTERNS if any(pat.search(form) for form in forms)]
     hidden = len(_ZERO_WIDTH.findall(text))
     if hidden:
         reasons.append("HIDDEN_UNICODE")
@@ -47,6 +50,27 @@ def clean_text(text: str, max_chars: int = MAX_FIELD_CHARS) -> str:
     t = unicodedata.normalize("NFKC", _ZERO_WIDTH.sub("", text))
     t = "".join(ch for ch in t if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
     return t[:max_chars]
+
+
+def is_approved_url(url: str, domains: Iterable[str]) -> bool:
+    """True for a site-relative path, or an https URL without credentials or port on an approved domain."""
+    if any(ord(ch) <= 32 or ch in "\\<>\"" for ch in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    if not parts.scheme and not parts.netloc:
+        return url.startswith("/") and not url.startswith("//") and ".." not in url
+    host = (parts.hostname or "").rstrip(".")
+    return (
+        parts.scheme == "https"
+        and parts.username is None
+        and parts.password is None
+        and port in (None, 443)
+        and any(host == d or host.endswith("." + d) for d in domains)
+    )
 
 
 def wrap_for_llm(text: str, label: str = "source_text") -> str:
